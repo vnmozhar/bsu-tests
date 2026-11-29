@@ -35,6 +35,7 @@ interface Props {
   questions: Question[]
   feedbackMode: FeedbackMode
   secondsPerQuestion: number
+  leaving: boolean
   onCheck: (question: Question, answer: string[]) => Promise<AnswerReview>
   onSubmit: (answers: Answers) => Promise<void>
   onGoHome: () => void
@@ -44,6 +45,7 @@ export default function QuizPage({
   questions,
   feedbackMode,
   secondsPerQuestion,
+  leaving,
   onCheck,
   onSubmit,
   onGoHome,
@@ -72,18 +74,18 @@ export default function QuizPage({
     setTimeLeft(secondsPerQuestion)
   }, [currentIndex, secondsPerQuestion])
   useEffect(() => {
-    if (timeLeft <= 0) return
+    if (timeLeft <= 0 || checking || submitting || leaving) return
     const timerId = window.setTimeout(() => setTimeLeft((value) => value - 1), 1_000)
     return () => window.clearTimeout(timerId)
-  }, [timeLeft])
+  }, [checking, leaving, submitting, timeLeft])
   useEffect(() => {
-    if (timeLeft !== 0) return
+    if (timeLeft !== 0 || checking || submitting || leaving) return
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((index) => Math.min(index + 1, questions.length - 1))
     } else {
       void submitRef.current(answersRef.current)
     }
-  }, [currentIndex, questions.length, timeLeft])
+  }, [checking, currentIndex, leaving, questions.length, submitting, timeLeft])
 
   const currentQuestion = questions[currentIndex]
   const currentKey = getQuestionKey(currentQuestion)
@@ -95,14 +97,16 @@ export default function QuizPage({
   const timerRatio = timeLeft / secondsPerQuestion
   const timerColor =
     timerRatio > 0.5 ? '#52c41a' : timerRatio > 0.25 ? '#fa8c16' : '#ff4d4f'
+  const actionPending = checking || submitting || leaving
 
   const handleAnswer = (value: string[]) => {
+    if (actionPending) return
     if (feedbackMode === 'live' && currentReview) return
     setAnswers((current) => ({ ...current, [currentKey]: value }))
   }
 
   const handleCheck = async () => {
-    if (currentAnswer.length === 0 || checking) return
+    if (currentAnswer.length === 0 || actionPending) return
     setChecking(true)
     setActionError('')
     try {
@@ -116,7 +120,7 @@ export default function QuizPage({
   }
 
   const handleSubmit = async () => {
-    if (submittingRef.current) return
+    if (submittingRef.current || checking || leaving) return
     submittingRef.current = true
     setSubmitting(true)
     setActionError('')
@@ -151,6 +155,7 @@ export default function QuizPage({
         className="quiz-nav-btn"
         aria-label={`Вопрос ${index + 1}${answered ? ', отвечен' : ''}`}
         aria-current={isCurrent ? 'step' : undefined}
+        disabled={actionPending}
         onClick={() => setCurrentIndex(index)}
         style={{
           background,
@@ -216,6 +221,8 @@ export default function QuizPage({
           <Button
             icon={<HomeOutlined />}
             aria-label="На главную"
+            loading={leaving}
+            disabled={checking || submitting}
             onClick={onGoHome}
             className="portal-header-home"
           >
@@ -259,7 +266,7 @@ export default function QuizPage({
                 <Checkbox.Group
                   value={currentAnswer}
                   onChange={(values) => handleAnswer(values.map(String))}
-                  disabled={feedbackMode === 'live' && !!currentReview}
+                  disabled={actionPending || (feedbackMode === 'live' && !!currentReview)}
                   className="portal-quiz-options"
                 >
                   <Space direction="vertical" size={0} style={{ width: '100%' }}>
@@ -270,7 +277,7 @@ export default function QuizPage({
                 <Radio.Group
                   value={currentAnswer[0]}
                   onChange={(event) => handleAnswer([event.target.value as string])}
-                  disabled={feedbackMode === 'live' && !!currentReview}
+                  disabled={actionPending || (feedbackMode === 'live' && !!currentReview)}
                   className="portal-quiz-options"
                 >
                   <Space direction="vertical" size={0} style={{ width: '100%' }}>
@@ -302,7 +309,7 @@ export default function QuizPage({
               <div className="portal-quiz-controls">
                 <Button
                   icon={<LeftOutlined />}
-                  disabled={currentIndex === 0 || submitting}
+                  disabled={currentIndex === 0 || actionPending}
                   onClick={() => setCurrentIndex((index) => index - 1)}
                 >
                   Назад
@@ -311,7 +318,7 @@ export default function QuizPage({
                   <Button
                     type="primary"
                     loading={checking}
-                    disabled={currentAnswer.length === 0}
+                    disabled={currentAnswer.length === 0 || submitting || leaving}
                     onClick={() => void handleCheck()}
                   >
                     Проверить
@@ -321,6 +328,7 @@ export default function QuizPage({
                     type="primary"
                     icon={<RightOutlined />}
                     iconPosition="end"
+                    disabled={actionPending}
                     onClick={() => setCurrentIndex((index) => index + 1)}
                   >
                     Далее
@@ -330,7 +338,7 @@ export default function QuizPage({
                     type="primary"
                     danger
                     loading={submitting}
-                    disabled={!allAnswered}
+                    disabled={!allAnswered || checking || leaving}
                     onClick={() => void handleSubmit()}
                   >
                     Завершить попытку

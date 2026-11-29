@@ -115,11 +115,13 @@ function downloadText(filename: string, content: string, mimeType: string): void
 function QuestionCard({
   question,
   index,
+  disabled,
   onChange,
   onRemove,
 }: {
   question: EditorQuestion
   index: number
+  disabled: boolean
   onChange: (question: EditorQuestion) => void
   onRemove: () => void
 }) {
@@ -159,12 +161,13 @@ function QuestionCard({
       size="small"
       className="portal-editor-question"
       title={`Вопрос ${index + 1}`}
-      extra={<Button danger type="text" onClick={onRemove}>Удалить</Button>}
+      extra={<Button danger type="text" disabled={disabled} onClick={onRemove}>Удалить</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <TextArea
           aria-label={`Текст вопроса ${index + 1}`}
           value={question.question}
+          disabled={disabled}
           autoSize={{ minRows: 2, maxRows: 6 }}
           maxLength={10_000}
           placeholder="Введите текст вопроса"
@@ -175,6 +178,7 @@ function QuestionCard({
           <Select<Selection>
             aria-label={`Тип выбора вопроса ${index + 1}`}
             value={question.selection}
+            disabled={disabled}
             options={[
               { value: 'single', label: 'Один правильный ответ' },
               { value: 'multiple', label: 'Несколько правильных ответов' },
@@ -197,6 +201,7 @@ function QuestionCard({
               <Input
                 aria-label={`Ключ варианта ${key}`}
                 value={key}
+                disabled={disabled}
                 maxLength={20}
                 onChange={(event) => {
                   const nextKey = event.target.value.trim()
@@ -212,6 +217,7 @@ function QuestionCard({
               <Input
                 aria-label={`Текст варианта ${key}`}
                 value={value}
+                disabled={disabled}
                 maxLength={5_000}
                 placeholder="Текст варианта"
                 onChange={(event) => updateOption(key, key, event.target.value)}
@@ -219,7 +225,7 @@ function QuestionCard({
               <Button
                 aria-label={`Удалить вариант ${key}`}
                 danger
-                disabled={entries.length <= 2}
+                disabled={disabled || entries.length <= 2}
                 onClick={() => removeOption(key)}
               >
                 Удалить
@@ -228,7 +234,7 @@ function QuestionCard({
           ))}
           <Button
             icon={<PlusOutlined />}
-            disabled={!getOptionKey(question.options)}
+            disabled={disabled || !getOptionKey(question.options)}
             onClick={() => {
               const key = getOptionKey(question.options)
               if (key) onChange({ ...question, options: { ...question.options, [key]: '' } })
@@ -244,11 +250,12 @@ function QuestionCard({
             {question.selection === 'single' ? (
               <Radio.Group
                 value={question.correct_answer[0]}
+                disabled={disabled}
                 onChange={(event) => setCorrectAnswers(event.target.value ? [event.target.value] : [])}
               >
                 <Space wrap>
                   {entries.map(([key, value]) => (
-                    <Radio key={key} value={key} disabled={!value.trim()}>
+                    <Radio key={key} value={key} disabled={disabled || !value.trim()}>
                       {key}: {value || 'Вариант не заполнен'}
                     </Radio>
                   ))}
@@ -257,11 +264,12 @@ function QuestionCard({
             ) : (
               <Checkbox.Group
                 value={question.correct_answer}
+                disabled={disabled}
                 onChange={(value) => setCorrectAnswers(value as string[])}
                 options={entries.map(([key, value]) => ({
                   value: key,
                   label: `${key}: ${value || 'Вариант не заполнен'}`,
-                  disabled: !value.trim(),
+                  disabled: disabled || !value.trim(),
                 }))}
               />
             )}
@@ -273,6 +281,7 @@ function QuestionCard({
           <TextArea
             aria-label={`Пояснение вопроса ${index + 1}`}
             value={question.explanation}
+            disabled={disabled}
             autoSize={{ minRows: 2, maxRows: 5 }}
             maxLength={10_000}
             placeholder="Пояснение к правильному ответу"
@@ -290,7 +299,9 @@ export default function TestEditorPage({ onBack }: Props) {
   const [tests, setTests] = useState<EditorTestSummary[]>([])
   const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
   const [loading, setLoading] = useState(true)
+  const [openingTestId, setOpeningTestId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [exportingFormat, setExportingFormat] = useState<ImportFormat | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -300,6 +311,12 @@ export default function TestEditorPage({ onBack }: Props) {
   const [importFile, setImportFile] = useState<{ format: ImportFormat; content: string; name: string } | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [importLoading, setImportLoading] = useState(false)
+  const isBusy =
+    loading ||
+    openingTestId !== null ||
+    saving ||
+    exportingFormat !== null ||
+    importLoading
 
   const loadTests = useCallback(async () => {
     setLoading(true)
@@ -321,6 +338,7 @@ export default function TestEditorPage({ onBack }: Props) {
   }, [loadTests])
 
   const openTest = async (testId: string) => {
+    setOpeningTestId(testId)
     setError('')
     try {
       const response = await apiRequest<{ status: string; test: EditorTest }>(
@@ -329,6 +347,8 @@ export default function TestEditorPage({ onBack }: Props) {
       setActiveTest(response.test)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+    } finally {
+      setOpeningTestId(null)
     }
   }
 
@@ -414,6 +434,7 @@ export default function TestEditorPage({ onBack }: Props) {
   }
 
   const exportBank = async (format: ImportFormat) => {
+    setExportingFormat(format)
     setError('')
     try {
       const response = await apiRequest<{
@@ -428,6 +449,8 @@ export default function TestEditorPage({ onBack }: Props) {
       )
     } catch (requestError) {
       setError(getErrorMessage(requestError))
+    } finally {
+      setExportingFormat(null)
     }
   }
 
@@ -524,9 +547,15 @@ export default function TestEditorPage({ onBack }: Props) {
   return (
     <main className="portal-editor-page">
       <header className="portal-editor-header">
-        <Button icon={<ArrowLeftOutlined />} onClick={onBack}>На главную</Button>
+        <Button icon={<ArrowLeftOutlined />} disabled={isBusy} onClick={onBack}>На главную</Button>
         <Title level={2}>Редактор тестов</Title>
-        <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Импорт</Button>
+        <Button
+          icon={<UploadOutlined />}
+          disabled={isBusy}
+          onClick={() => setImportOpen(true)}
+        >
+          Импорт
+        </Button>
       </header>
 
       <section className="portal-editor-layout">
@@ -535,13 +564,28 @@ export default function TestEditorPage({ onBack }: Props) {
 
         <Card className="portal-editor-toolbar">
           <Space wrap>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={isBusy}
+              onClick={() => setCreateOpen(true)}
+            >
               Новый тест
             </Button>
-            <Button icon={<DownloadOutlined />} onClick={() => void exportBank('json')}>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exportingFormat === 'json'}
+              disabled={isBusy && exportingFormat !== 'json'}
+              onClick={() => void exportBank('json')}
+            >
               Экспорт JSON
             </Button>
-            <Button icon={<DownloadOutlined />} onClick={() => void exportBank('csv')}>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exportingFormat === 'csv'}
+              disabled={isBusy && exportingFormat !== 'csv'}
+              onClick={() => void exportBank('csv')}
+            >
               Экспорт CSV
             </Button>
             <a href="/templates/test-import.v1.json" download="test-import.v1.json">
@@ -557,10 +601,20 @@ export default function TestEditorPage({ onBack }: Props) {
           <Card
             title={`Тесты (${tests.length})`}
             className="portal-editor-test-list"
-            extra={<Button onClick={() => void loadTests()}>Обновить</Button>}
+            extra={
+              <Button
+                loading={loading}
+                disabled={isBusy && !loading}
+                onClick={() => void loadTests()}
+              >
+                Обновить
+              </Button>
+            }
           >
             {loading ? (
-              <div className="portal-admin-loading"><Spin /></div>
+              <div className="portal-editor-loading">
+                <Spin tip="Загружаем список тестов..." />
+              </div>
             ) : tests.length === 0 ? (
               <Empty description="В этом банке пока нет тестов." />
             ) : (
@@ -569,9 +623,14 @@ export default function TestEditorPage({ onBack }: Props) {
                   <button
                     className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
                     key={test.id}
+                    disabled={isBusy}
+                    aria-busy={openingTestId === test.id}
                     onClick={() => void openTest(test.id)}
                   >
-                    <span className="portal-editor-test-item-title">{test.title}</span>
+                    <span className="portal-editor-test-item-title-row">
+                      <span className="portal-editor-test-item-title">{test.title}</span>
+                      {openingTestId === test.id && <Spin size="small" />}
+                    </span>
                     <span className="portal-editor-test-item-subject">{test.subject}</span>
                     <span className="portal-editor-test-item-meta">
                       {test.status === 'published' ? `Опубликован v${test.version ?? '?'}` : 'Черновик'}
@@ -585,7 +644,11 @@ export default function TestEditorPage({ onBack }: Props) {
           </Card>
 
           <Card className="portal-editor-workspace">
-            {!activeTest ? (
+            {openingTestId ? (
+              <div className="portal-editor-loading">
+                <Spin tip="Загружаем выбранный тест..." />
+              </div>
+            ) : !activeTest ? (
               <Empty description="Выберите тест или создайте новый." />
             ) : (
               <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -600,10 +663,20 @@ export default function TestEditorPage({ onBack }: Props) {
                     </Text>
                   </div>
                   <Space wrap>
-                    <Button icon={<SaveOutlined />} loading={saving} onClick={() => void saveDraft()}>
+                    <Button
+                      icon={<SaveOutlined />}
+                      loading={saving}
+                      disabled={isBusy && !saving}
+                      onClick={() => void saveDraft()}
+                    >
                       Сохранить черновик
                     </Button>
-                    <Button type="primary" loading={saving} onClick={() => void publishTest()}>
+                    <Button
+                      type="primary"
+                      loading={saving}
+                      disabled={isBusy && !saving}
+                      onClick={() => void publishTest()}
+                    >
                       Опубликовать
                     </Button>
                   </Space>
@@ -615,6 +688,7 @@ export default function TestEditorPage({ onBack }: Props) {
                     <Input
                       aria-label="Предмет теста"
                       value={activeTest.subject}
+                      disabled={isBusy}
                       maxLength={120}
                       onChange={(event) =>
                         setActiveTest({ ...activeTest, subject: event.target.value })
@@ -626,6 +700,7 @@ export default function TestEditorPage({ onBack }: Props) {
                     <Input
                       aria-label="Название теста"
                       value={activeTest.title}
+                      disabled={isBusy}
                       maxLength={160}
                       onChange={(event) =>
                         setActiveTest({ ...activeTest, title: event.target.value })
@@ -642,6 +717,7 @@ export default function TestEditorPage({ onBack }: Props) {
                     key={`${activeTest.id}-${question.id}-${index}`}
                     question={question}
                     index={index}
+                    disabled={isBusy}
                     onChange={(next) => updateQuestion(index, next)}
                     onRemove={() =>
                       setActiveTest({
@@ -651,7 +727,9 @@ export default function TestEditorPage({ onBack }: Props) {
                     }
                   />
                 ))}
-                <Button icon={<PlusOutlined />} onClick={addQuestion}>Добавить вопрос</Button>
+                <Button icon={<PlusOutlined />} disabled={isBusy} onClick={addQuestion}>
+                  Добавить вопрос
+                </Button>
 
                 <Collapse
                   items={[{
@@ -687,11 +765,16 @@ export default function TestEditorPage({ onBack }: Props) {
       <Modal
         title="Создать тест"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        closable={!saving}
+        keyboard={!saving}
+        onCancel={() => {
+          if (!saving) setCreateOpen(false)
+        }}
         onOk={() => void createTest()}
         okText="Создать"
         confirmLoading={saving}
-        okButtonProps={{ disabled: !newSubject.trim() || !newTitle.trim() }}
+        cancelButtonProps={{ disabled: saving }}
+        okButtonProps={{ disabled: saving || !newSubject.trim() || !newTitle.trim() }}
       >
         <Space direction="vertical" style={{ width: '100%' }}>
           <label>
@@ -699,6 +782,7 @@ export default function TestEditorPage({ onBack }: Props) {
             <Input
               aria-label="Предмет нового теста"
               value={newSubject}
+              disabled={saving}
               maxLength={120}
               onChange={(event) => setNewSubject(event.target.value)}
             />
@@ -708,6 +792,7 @@ export default function TestEditorPage({ onBack }: Props) {
             <Input
               aria-label="Название нового теста"
               value={newTitle}
+              disabled={saving}
               maxLength={160}
               onChange={(event) => setNewTitle(event.target.value)}
             />
@@ -718,7 +803,10 @@ export default function TestEditorPage({ onBack }: Props) {
       <Modal
         title="Импорт тестов"
         open={importOpen}
+        closable={!importLoading}
+        keyboard={!importLoading}
         onCancel={() => {
+          if (importLoading) return
           setImportOpen(false)
           setImportPreview(null)
           setImportFile(null)
@@ -726,6 +814,7 @@ export default function TestEditorPage({ onBack }: Props) {
         footer={[
           <Button
             key="cancel"
+            disabled={importLoading}
             onClick={() => {
               setImportOpen(false)
               setImportPreview(null)
@@ -737,7 +826,7 @@ export default function TestEditorPage({ onBack }: Props) {
           <Button
             key="preview"
             icon={<FileAddOutlined />}
-            disabled={!importFile}
+            disabled={!importFile || importLoading}
             loading={importLoading}
             onClick={() => void previewImport()}
           >
@@ -746,7 +835,7 @@ export default function TestEditorPage({ onBack }: Props) {
           <Button
             key="apply"
             type="primary"
-            disabled={!importPreview}
+            disabled={!importPreview || importLoading}
             loading={importLoading}
             onClick={() => void applyImport()}
           >
@@ -764,6 +853,7 @@ export default function TestEditorPage({ onBack }: Props) {
             aria-label="Файл импорта JSON или CSV"
             type="file"
             accept=".json,.csv,application/json,text/csv"
+            disabled={importLoading}
             onChange={(event) => void updateImportFile(event.target.files?.[0])}
           />
           {importFile && <Text type="secondary">Файл: {importFile.name}</Text>}

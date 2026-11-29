@@ -106,6 +106,7 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const selectedMemberships = Form.useWatch('memberships', identityForm) ?? []
+  const isBusy = loading || savingTenant || savingIdentity
 
   const tenantNames = useMemo(
     () => new Map(tenants.map((tenant) => [tenant.id, tenant.name])),
@@ -182,10 +183,15 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
   return (
     <main className="portal-admin-page">
       <header className="portal-admin-header">
-        <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
+        <Button icon={<ArrowLeftOutlined />} disabled={isBusy} onClick={onBack}>
           На главную
         </Button>
-        <Button icon={<ReloadOutlined />} onClick={() => void loadData()} loading={loading}>
+        <Button
+          icon={<ReloadOutlined />}
+          onClick={() => void loadData()}
+          loading={loading}
+          disabled={isBusy && !loading}
+        >
           Обновить
         </Button>
       </header>
@@ -204,7 +210,11 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
             type="error"
             showIcon
             message={error}
-            action={<Button onClick={() => void loadData()}>Повторить</Button>}
+            action={
+              <Button loading={loading} disabled={isBusy && !loading} onClick={() => void loadData()}>
+                Повторить
+              </Button>
+            }
           />
         )}
         {notice && (
@@ -234,6 +244,7 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                   <Form
                     form={tenantForm}
                     layout="vertical"
+                    disabled={isBusy}
                     onFinish={createTenant}
                     className="portal-admin-form"
                   >
@@ -276,7 +287,13 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                         </Form.Item>
                       </div>
                     </Row>
-                    <Button type="primary" htmlType="submit" loading={savingTenant} icon={<PlusOutlined />}>
+                    <Button
+                      type="primary"
+                      htmlType="submit"
+                      loading={savingTenant}
+                      disabled={isBusy && !savingTenant}
+                      icon={<PlusOutlined />}
+                    >
                       Создать тенант
                     </Button>
                   </Form>
@@ -296,6 +313,7 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                 <Form
                   form={identityForm}
                   layout="vertical"
+                  disabled={isBusy}
                   initialValues={{ memberships: [{ tenantId: tenants[0]?.id, role: 'learner' }] }}
                   onFinish={createIdentity}
                   className="portal-admin-form"
@@ -409,6 +427,7 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                     type="primary"
                     htmlType="submit"
                     loading={savingIdentity}
+                    disabled={isBusy && !savingIdentity}
                     icon={<PlusOutlined />}
                   >
                     Создать идентификатор

@@ -86,6 +86,7 @@ export default function App() {
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [authChecked, setAuthChecked] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
   const [sources, setSources] = useState<QuestionSource[]>([])
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogError, setCatalogError] = useState('')
@@ -94,6 +95,8 @@ export default function App() {
   const [secondsPerQuestion, setSecondsPerQuestion] = useState(30)
   const [attemptId, setAttemptId] = useState<string | null>(null)
   const [tenantSwitching, setTenantSwitching] = useState(false)
+  const [startingTest, setStartingTest] = useState(false)
+  const [abandoningAttempt, setAbandoningAttempt] = useState(false)
   const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
 
@@ -175,6 +178,7 @@ export default function App() {
   }
 
   const handleSelectTenant = async (tenantId: string) => {
+    if (tenantSwitching || loggingOut) return
     setTenantSwitching(true)
     try {
       const response = await apiRequest<{
@@ -196,6 +200,8 @@ export default function App() {
   }
 
   const handleLogout = async () => {
+    if (loggingOut || tenantSwitching) return
+    setLoggingOut(true)
     try {
       if (attemptId) {
         await apiRequest<AttemptActionResponse>('/api/attempts/abandon', {
@@ -210,17 +216,25 @@ export default function App() {
       setView('home')
     } catch {
       message.error('Не удалось завершить сеанс. Проверьте соединение и повторите попытку.')
+    } finally {
+      setLoggingOut(false)
     }
   }
 
-  const handleGoHome = () => {
+  const handleGoHome = async () => {
+    if (abandoningAttempt) return
     if (attemptId) {
-      void apiRequest<AttemptActionResponse>('/api/attempts/abandon', {
-        method: 'POST',
-        body: JSON.stringify({ attemptId }),
-      }).catch(() => {
+      setAbandoningAttempt(true)
+      try {
+        await apiRequest<AttemptActionResponse>('/api/attempts/abandon', {
+          method: 'POST',
+          body: JSON.stringify({ attemptId }),
+        })
+      } catch {
         message.error('Не удалось сохранить статус незавершённой попытки.')
-      })
+      } finally {
+        setAbandoningAttempt(false)
+      }
       setAttemptId(null)
     }
     setView('home')
@@ -232,6 +246,8 @@ export default function App() {
     seconds: number,
     sourceKey: string
   ) => {
+    if (startingTest) return
+    setStartingTest(true)
     try {
       const response = await apiRequest<AttemptStartResponse>('/api/attempts/start', {
         method: 'POST',
@@ -249,6 +265,8 @@ export default function App() {
       setView('quiz')
     } catch (error) {
       message.error(getCatalogError(error))
+    } finally {
+      setStartingTest(false)
     }
   }
 
@@ -335,6 +353,7 @@ export default function App() {
           )
         }
         loading={tenantSwitching}
+        loggingOut={loggingOut}
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
         onOpenAdmin={() => setView('admin')}
         onOpenEditor={() => setView('editor')}
@@ -347,8 +366,8 @@ export default function App() {
     content = (
       <main className="portal-system-message">
         <Alert type="error" showIcon message="Банк тестов недоступен" description={catalogError} />
-        <Button type="primary" onClick={retryCatalog}>Повторить</Button>
-        <Button onClick={() => void handleLogout()}>Выйти</Button>
+        <Button type="primary" disabled={loggingOut} onClick={retryCatalog}>Повторить</Button>
+        <Button loading={loggingOut} onClick={() => void handleLogout()}>Выйти</Button>
       </main>
     )
   } else if (view === 'home') {
@@ -372,6 +391,8 @@ export default function App() {
           )
         }
         sources={sources}
+        loggingOut={loggingOut}
+        tenantSwitching={tenantSwitching}
         onSelectLearn={() => setView('learn')}
         onSelectQuiz={() => setView('setup')}
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
@@ -386,6 +407,7 @@ export default function App() {
     content = (
       <SetupPage
         sources={sources}
+        starting={startingTest}
         onStart={(count, mode, seconds, sourceKey) => void handleStart(count, mode, seconds, sourceKey)}
         onGoHome={handleGoHome}
       />
@@ -396,6 +418,7 @@ export default function App() {
         questions={questions}
         feedbackMode={feedbackMode}
         secondsPerQuestion={secondsPerQuestion}
+        leaving={abandoningAttempt}
         onCheck={handleCheck}
         onSubmit={handleSubmit}
         onGoHome={handleGoHome}

@@ -20,6 +20,7 @@ interface Props {
   canManage: boolean
   canEdit: boolean
   loading: boolean
+  loggingOut: boolean
   onSelectTenant: (tenantId: string) => void
   onOpenAdmin: () => void
   onOpenEditor: () => void
@@ -32,12 +33,14 @@ export default function TenantSelectPage({
   canManage,
   canEdit,
   loading,
+  loggingOut,
   onSelectTenant,
   onOpenAdmin,
   onOpenEditor,
   onLogout,
 }: Props) {
   const [selectedTenantId, setSelectedTenantId] = useState(tenants[0]?.id)
+  const isBusy = loading || loggingOut
 
   return (
     <main className="portal-tenant-picker">
@@ -56,6 +59,7 @@ export default function TenantSelectPage({
                 size="large"
                 aria-label="Выберите тенант"
                 value={selectedTenantId}
+                disabled={isBusy}
                 onChange={setSelectedTenantId}
                 options={tenants.map((tenant) => ({
                   value: tenant.id,
@@ -67,7 +71,7 @@ export default function TenantSelectPage({
                 size="large"
                 icon={<ApartmentOutlined />}
                 loading={loading}
-                disabled={!selectedTenantId}
+                disabled={!selectedTenantId || isBusy}
                 onClick={() => selectedTenantId && onSelectTenant(selectedTenantId)}
               >
                 Продолжить
@@ -84,16 +88,16 @@ export default function TenantSelectPage({
 
           <div className="portal-tenant-picker-actions">
             {canManage && (
-              <Button icon={<SettingOutlined />} onClick={onOpenAdmin}>
+              <Button icon={<SettingOutlined />} disabled={isBusy} onClick={onOpenAdmin}>
                 Управление доступом
               </Button>
             )}
             {canEdit && (
-              <Button icon={<EditOutlined />} onClick={onOpenEditor}>
+              <Button icon={<EditOutlined />} disabled={isBusy} onClick={onOpenEditor}>
                 Редактор тестов
               </Button>
             )}
-            <Button onClick={onLogout}>Выйти</Button>
+            <Button loading={loggingOut} disabled={loading} onClick={onLogout}>Выйти</Button>
           </div>
         </Space>
       </Card>

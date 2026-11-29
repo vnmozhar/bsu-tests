@@ -95,6 +95,7 @@ export default function LearnPage({ sources, onGoHome }: Props) {
 
   const toggleAnswer = async (question: Question) => {
     const key = `${question.testId}:${question.id}`
+    if (loading || revealing.length > 0) return
     if (expanded.includes(key)) {
       setExpanded((current) => current.filter((value) => value !== key))
       return
@@ -138,6 +139,7 @@ export default function LearnPage({ sources, onGoHome }: Props) {
         <Button
           icon={<HomeOutlined />}
           aria-label="На главную"
+          disabled={loading || revealing.length > 0}
           onClick={onGoHome}
           className="portal-header-home"
         >
@@ -155,6 +157,7 @@ export default function LearnPage({ sources, onGoHome }: Props) {
           <TreeSelect
             value={sourceKey}
             onChange={handleSourceChange}
+            disabled={loading || revealing.length > 0}
             treeData={sourceOptions}
             treeDefaultExpandAll
             treeNodeFilterProp="title"
@@ -209,6 +212,7 @@ export default function LearnPage({ sources, onGoHome }: Props) {
                     type="text"
                     icon={<BulbOutlined />}
                     loading={isRevealing}
+                    disabled={loading || (revealing.length > 0 && !isRevealing)}
                     onClick={() => void toggleAnswer(question)}
                     className="portal-answer-toggle"
                   >
@@ -232,7 +236,12 @@ export default function LearnPage({ sources, onGoHome }: Props) {
         )}
 
         <div className="portal-bottom-action">
-          <Button icon={<HomeOutlined />} size="large" onClick={onGoHome}>
+          <Button
+            icon={<HomeOutlined />}
+            size="large"
+            disabled={loading || revealing.length > 0}
+            onClick={onGoHome}
+          >
             На главную
           </Button>
         </div>

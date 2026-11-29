@@ -22,6 +22,8 @@ interface Props {
   activeTenantId: string
   canManage: boolean
   canEdit: boolean
+  loggingOut: boolean
+  tenantSwitching: boolean
   sources: QuestionSource[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
@@ -38,6 +40,8 @@ export default function HomePage({
   activeTenantId,
   canManage,
   canEdit,
+  loggingOut,
+  tenantSwitching,
   sources,
   onSelectLearn,
   onSelectQuiz,
@@ -47,6 +51,8 @@ export default function HomePage({
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const isBusy = loggingOut || tenantSwitching
+  const canStartMode = questionCount > 0 && !isBusy
 
   return (
     <div
@@ -68,6 +74,8 @@ export default function HomePage({
             aria-label="Активный тенант"
             className="portal-home-tenant-select"
             value={activeTenantId}
+            loading={tenantSwitching}
+            disabled={isBusy}
             onChange={onSelectTenant}
             options={tenants.map((tenant) => ({
               value: tenant.id,
@@ -82,6 +90,7 @@ export default function HomePage({
               shape="circle"
               aria-label="Управление доступом"
               icon={<SettingOutlined />}
+              disabled={isBusy}
               onClick={onSelectAdmin}
               className="portal-home-action"
             />
@@ -93,6 +102,7 @@ export default function HomePage({
               shape="circle"
               aria-label="Редактор тестов"
               icon={<EditOutlined />}
+              disabled={isBusy}
               onClick={onSelectEditor}
               className="portal-home-action"
             />
@@ -103,6 +113,7 @@ export default function HomePage({
             shape="circle"
             aria-label="История попыток"
             icon={<HistoryOutlined />}
+            disabled={isBusy}
             onClick={() => setDrawerOpen(true)}
             className="portal-home-action"
           />
@@ -112,6 +123,9 @@ export default function HomePage({
             shape="circle"
             aria-label="Выйти"
             icon={<LogoutOutlined />}
+            loading={loggingOut}
+            disabled={tenantSwitching}
+            aria-busy={loggingOut}
             onClick={onLogout}
             className="portal-home-action"
           />
@@ -135,13 +149,13 @@ export default function HomePage({
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={questionCount > 0 ? onSelectLearn : undefined}
-            aria-disabled={questionCount === 0}
+            onClick={canStartMode ? onSelectLearn : undefined}
+            aria-disabled={!canStartMode}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
-              opacity: questionCount > 0 ? 1 : 0.6,
+              cursor: canStartMode ? 'pointer' : 'not-allowed',
+              opacity: canStartMode ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}
@@ -188,13 +202,13 @@ export default function HomePage({
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={questionCount > 0 ? onSelectQuiz : undefined}
-            aria-disabled={questionCount === 0}
+            onClick={canStartMode ? onSelectQuiz : undefined}
+            aria-disabled={!canStartMode}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
-              opacity: questionCount > 0 ? 1 : 0.6,
+              cursor: canStartMode ? 'pointer' : 'not-allowed',
+              opacity: canStartMode ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}

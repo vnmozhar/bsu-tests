@@ -109,12 +109,22 @@ export default function SessionsDrawer({ open, sources, onClose }: Props) {
         </Space>
       }
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!loading) onClose()
+      }}
+      closable={!loading}
+      keyboard={!loading}
+      maskClosable={!loading}
       width={screens.sm ? 440 : '100vw'}
       extra={
         attempts.length > 0 ? (
           <Tooltip title="Скачать attempts.log">
-            <Button icon={<DownloadOutlined />} size="small" onClick={downloadHistory}>
+            <Button
+              icon={<DownloadOutlined />}
+              size="small"
+              disabled={loading}
+              onClick={downloadHistory}
+            >
               Скачать
             </Button>
           </Tooltip>
