@@ -112,6 +112,7 @@ export default async function handler(
           await database.collection<TestVersionDocument>('testVersions').findOne({
             _id: reference.versionId,
             testId: reference.testId,
+            tenantId: identity.tenantId,
             testBankId: identity.testBankId,
           })
         )

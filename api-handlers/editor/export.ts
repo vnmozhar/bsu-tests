@@ -36,7 +36,10 @@ export default async function handler(
       return
     }
 
-    const filter: Record<string, unknown> = { testBankId: identity.testBankId }
+    const filter: Record<string, unknown> = {
+      testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
+    }
     if (testId) filter._id = testId
     const tests = await database
       .collection<TestDocument>('tests')
@@ -55,6 +58,7 @@ export default async function handler(
       const draft = await database.collection<EditorDraftDocument>('testDrafts').findOne({
         _id: test._id,
         testBankId: identity.testBankId,
+        tenantId: identity.tenantId,
       })
       definitions.push({
         testId: test._id,

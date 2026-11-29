@@ -116,7 +116,7 @@ function validateQuestions(value, sourceFile) {
 
 function printUsage() {
   console.log(
-    'Usage: npm run import:legacy-tests -- --test-bank-id <id> [--dry-run]'
+    'Usage: npm run import:legacy-tests -- --test-bank-id <id> --tenant-id <id> --author <id> [--dry-run]'
   )
 }
 
@@ -127,6 +127,8 @@ if (help) {
 }
 
 const testBankId = normalizeSlug(options.get('test-bank-id') ?? '', 'test-bank-id')
+const tenantId = normalizeSlug(options.get('tenant-id') ?? '', 'tenant-id')
+const author = normalizeSlug(options.get('author') ?? '', 'author')
 const dataDirectory = path.resolve('src/data')
 const fileNames = (await readdir(dataDirectory))
   .filter((fileName) => fileName.endsWith('.json'))
@@ -147,9 +149,9 @@ for (const fileName of fileNames) {
   const raw = await readFile(path.join(dataDirectory, fileName), 'utf8')
   const questions = validateQuestions(JSON.parse(raw), sourceFile)
   const checksum = hash(JSON.stringify(questions))
-  const subjectId = `legacy-subject-${hash(`${testBankId}\0${subject}`).slice(0, 24)}`
-  const testId = `legacy-test-${hash(`${testBankId}\0${baseName}`).slice(0, 24)}`
-  const versionId = `legacy-version-${testId.slice('legacy-test-'.length)}-${checksum.slice(0, 20)}`
+  const subjectId =
+    `legacy-subject-${hash(`${tenantId}\0${testBankId}\0${subject}`).slice(0, 24)}`
+  const testId = `legacy-test-${hash(`${tenantId}\0${testBankId}\0${baseName}`).slice(0, 24)}`
 
   imports.push({
     sourceFile,
@@ -157,7 +159,6 @@ for (const fileName of fileNames) {
     subjectId,
     title,
     testId,
-    versionId,
     checksum,
     questions,
   })
@@ -165,7 +166,10 @@ for (const fileName of fileNames) {
 
 const questionCount = imports.reduce((sum, item) => sum + item.questions.length, 0)
 if (dryRun) {
-  console.log(`Validated ${imports.length} test files and ${questionCount} questions for ${testBankId}.`)
+  console.log(
+    `Validated ${imports.length} test files and ${questionCount} questions for ` +
+      `tenant ${tenantId}, bank ${testBankId}, author ${author}.`
+  )
   process.exit(0)
 }
 
@@ -185,6 +189,17 @@ try {
   if (!testBank) {
     throw new Error(`Test bank "${testBankId}" does not exist. Create an access identity first.`)
   }
+  const tenant = await database.collection('tenants').findOne({ _id: tenantId })
+  if (!tenant || tenant.testBankId !== testBankId) {
+    throw new Error(`Tenant "${tenantId}" is not assigned to test bank "${testBankId}".`)
+  }
+  const authorIdentity = await database.collection('accessIdentities').findOne({
+    identifier: author,
+    status: 'active',
+  })
+  if (!authorIdentity) {
+    throw new Error(`Active access identity "${author}" was not found.`)
+  }
   const tests = database.collection('tests')
   const versions = database.collection('testVersions')
   await tests.createIndex({ testBankId: 1, subjectId: 1, status: 1 })
@@ -196,6 +211,7 @@ try {
       {
         $setOnInsert: {
           testBankId,
+          tenantId,
           name: item.subject,
           sourceType: 'legacy-json',
           createdAt: new Date(),
@@ -204,22 +220,38 @@ try {
       { upsert: true }
     )
 
+    const existingTest = await tests.findOne(
+      {
+        testBankId,
+        tenantId,
+        sourceFile: item.sourceFile,
+        sourceType: 'legacy-json',
+      },
+      { projection: { _id: 1 } }
+    )
+    const testId = typeof existingTest?._id === 'string' ? existingTest._id : item.testId
+    const versionId =
+      `legacy-version-${hash(`${tenantId}\0${testId}`).slice(0, 24)}-${item.checksum.slice(0, 20)}`
+
     let version = await versions.findOne({
-      testId: item.testId,
+      testId,
       checksum: item.checksum,
+      tenantId,
     })
 
     if (!version) {
       const latestVersion = await versions.findOne(
-        { testId: item.testId },
+        { testId, tenantId },
         { sort: { version: -1 }, projection: { version: 1 } }
       )
       const nextVersion = (latestVersion?.version ?? 0) + 1
       const publishedAt = new Date()
       await versions.insertOne({
-        _id: item.versionId,
-        testId: item.testId,
+        _id: versionId,
+        testId,
         testBankId,
+        tenantId,
+        author,
         version: nextVersion,
         checksum: item.checksum,
         schemaVersion: 1,
@@ -227,14 +259,16 @@ try {
         questions: item.questions,
         publishedAt,
       })
-      version = { _id: item.versionId, version: nextVersion }
+      version = { _id: versionId, version: nextVersion }
     }
 
     await tests.updateOne(
-      { _id: item.testId },
+      { _id: testId, testBankId, tenantId },
       {
         $set: {
           testBankId,
+          tenantId,
+          author,
           subjectId: item.subjectId,
           subject: item.subject,
           title: item.title,
@@ -251,7 +285,10 @@ try {
     )
   }
 
-  console.log(`Imported ${imports.length} tests and ${questionCount} questions into ${testBankId}.`)
+  console.log(
+    `Imported ${imports.length} tests and ${questionCount} questions for ` +
+      `tenant ${tenantId} into ${testBankId}, author ${author}.`
+  )
 } catch (error) {
   const errorName = error instanceof Error ? error.name : 'UnknownError'
   console.error(`Legacy test import failed (${errorName}).`)

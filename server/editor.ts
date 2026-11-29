@@ -10,6 +10,8 @@ import type { TestDocument, TestVersionDocument } from './legacy-tests.js'
 export interface EditorDraftDocument {
   _id: string
   testBankId: string
+  tenantId: string
+  author: string
   subject: string
   title: string
   questions: TestVersionDocument['questions']
@@ -20,6 +22,7 @@ export interface EditorDraftDocument {
 interface EditorSubjectDocument {
   _id: string
   testBankId: string
+  tenantId: string
   name: string
   sourceType: string
   createdAt: Date
@@ -27,6 +30,8 @@ interface EditorSubjectDocument {
 
 export interface EditorTestListItem {
   id: string
+  tenantId: string
+  author: string
   subject: string
   title: string
   status: TestDocument['status']
@@ -58,17 +63,18 @@ export async function getEditorIdentity(
 export async function ensureEditorSubject(
   database: Db,
   testBankId: string,
+  tenantId: string,
   subjectName: string,
   session?: ClientSession
 ): Promise<string> {
   const existing = await database.collection<EditorSubjectDocument>('subjects').findOne(
-    { testBankId, name: subjectName },
+    { testBankId, tenantId, name: subjectName },
     { session, projection: { _id: 1 } }
   )
   if (typeof existing?._id === 'string') return existing._id
 
   const subjectId = `editor-subject-${createHash('sha256')
-    .update(`${testBankId}\0${subjectName.trim().toLocaleLowerCase()}`, 'utf8')
+    .update(`${testBankId}\0${tenantId}\0${subjectName.trim().toLocaleLowerCase()}`, 'utf8')
     .digest('hex')
     .slice(0, 24)}`
   await database.collection<EditorSubjectDocument>('subjects').updateOne(
@@ -76,6 +82,7 @@ export async function ensureEditorSubject(
     {
       $setOnInsert: {
         testBankId,
+        tenantId,
         name: subjectName,
         sourceType: 'portal-editor',
         createdAt: new Date(),
@@ -96,6 +103,7 @@ export async function saveEditorDraft(
   const subjectId = await ensureEditorSubject(
     database,
     identity.testBankId,
+    identity.tenantId,
     definition.subject,
     session
   )
@@ -113,26 +121,43 @@ export async function saveEditorDraft(
         status: 'draft' as const,
       }
   await database.collection<EditorDraftDocument>('testDrafts').updateOne(
-    { _id: test._id, testBankId: identity.testBankId },
+    {
+      _id: test._id,
+      testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
+    },
     {
       $set: {
+        tenantId: identity.tenantId,
+        author: test.author,
         subject: definition.subject,
         title: definition.title,
         questions: definition.questions,
         updatedAt: now,
         updatedBy: identity._id,
       },
-      $setOnInsert: { _id: test._id, testBankId: identity.testBankId },
+      $setOnInsert: {
+        _id: test._id,
+        testBankId: identity.testBankId,
+        tenantId: identity.tenantId,
+        author: test.author,
+      },
     },
     { upsert: true, session }
   )
   await database.collection<TestDocument>('tests').updateOne(
-    { _id: test._id, testBankId: identity.testBankId },
+    {
+      _id: test._id,
+      testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
+    },
     {
       $set: testFields,
       $setOnInsert: {
         _id: test._id,
         testBankId: identity.testBankId,
+        tenantId: identity.tenantId,
+        author: identity.identifier,
         createdAt: now,
       },
     },
@@ -158,14 +183,23 @@ export async function getEditorTestQuestions(
   session?: ClientSession
 ): Promise<{ questions: TestVersionDocument['questions']; hasDraft: boolean }> {
   const draft = await database.collection<EditorDraftDocument>('testDrafts').findOne(
-    { _id: test._id, testBankId: test.testBankId },
+    {
+      _id: test._id,
+      testBankId: test.testBankId,
+      tenantId: test.tenantId,
+    },
     { session }
   )
   if (draft) return { questions: draft.questions, hasDraft: true }
 
   if (!test.activeVersionId) return { questions: [], hasDraft: false }
   const version = await database.collection<TestVersionDocument>('testVersions').findOne(
-    { _id: test.activeVersionId, testId: test._id, testBankId: test.testBankId },
+    {
+      _id: test.activeVersionId,
+      testId: test._id,
+      testBankId: test.testBankId,
+      tenantId: test.tenantId,
+    },
     { session }
   )
   if (!version) throw new Error('Published test is missing its active version.')

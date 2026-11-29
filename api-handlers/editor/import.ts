@@ -54,6 +54,7 @@ async function buildImportPlan(
     ? await database.collection<TestDocument>('tests').find({
         _id: { $in: ids },
         testBankId: identity.testBankId,
+        tenantId: identity.tenantId,
       }).toArray()
     : []
   const existingById = new Map(existingTests.map((test) => [test._id, test]))
@@ -140,6 +141,8 @@ export default async function handler(
           const test: TestDocument = existing ?? {
             _id: testId,
             testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+            author: identity.identifier,
             subjectId: '',
             subject: definition.subject,
             title: definition.title,

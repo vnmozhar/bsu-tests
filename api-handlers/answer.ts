@@ -82,6 +82,7 @@ export default async function handler(
         .findOne({
           _id: learningSessionId,
           accessIdentityId: identity._id,
+          tenantId: identity.tenantId,
           testBankId: identity.testBankId,
           expiresAt: { $gt: new Date() },
         })
@@ -103,6 +104,7 @@ export default async function handler(
     const version = await database.collection<TestVersionDocument>('testVersions').findOne({
       _id: versionId,
       testId: body.testId,
+      tenantId: identity.tenantId,
       testBankId: identity.testBankId,
     })
     const question = version?.questions.find((item) => item.id === body.questionId)

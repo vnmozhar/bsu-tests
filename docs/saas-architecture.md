@@ -21,15 +21,15 @@ Status: auth, tenant access management, protected content APIs, the first test e
 - An **access identity** is a credential that authenticates with its own identifier and personal access key, and may have memberships in multiple tenants.
 - Each tenant is linked to a test bank. Several tenants may share a bank, and several access identities may have access to one tenant.
 - Tenant roles are `learner`, `editor`, and `admin`; `superadmin` is a global system role.
-- A **test bank** is a collection of tests. It is a content concept and is not identical to a tenant; the same bank may be shared with multiple tenants.
+- A **test bank** is a collection of tests. It is a content concept and is not identical to a tenant; the same bank may be linked to multiple tenants.
 
-Represent access to a bank explicitly. Shared test content does not imply shared attempts: attempts and audit records remain scoped to the tenant and access identity that created them unless cross-tenant reporting is explicitly required.
+Every test has a tenant owner and author. Sharing a test bank does not make its tests visible across tenants; catalog, editor, and question lookups must filter by both bank and active tenant. Attempts and audit records remain scoped to the tenant and access identity that created them unless cross-tenant reporting is explicitly required.
 
 ## Loading test content
 
 - After authentication, load only the authorized catalog metadata needed to show available subjects and tests.
 - Load a test's questions only after the user selects that test; do not download the full question bank on the home page or login.
-- Every catalog and question request must be authorized and scoped to the access identity's grants.
+- Every catalog and question request must be authorized and scoped to the access identity's active tenant and test bank.
 - Return only question content needed by the client. Correct answers and scoring weights remain server-side and are used by the scoring API.
 
 ## Scoring
@@ -56,7 +56,7 @@ Represent access to a bank explicitly. Shared test content does not imply shared
 - Editors, tenant admins, and superadmins can create test drafts, edit supported single-/multi-select questions, preview a draft, and explicitly publish immutable versions. Draft edits do not replace the active published version.
 - The editor imports JSON (`quiz-portal-tests`, schema version 1) and CSV after server-side validation and a preview step; imports create/update drafts only. JSON is canonical for future complex question shapes; CSV is limited to the currently supported simple question types. Both formats have downloadable templates.
 - Existing SHA-256 access-key verifiers remain compatible and upgrade to scrypt after successful login. The tenant migration script has a dry-run mode; applying it is a separate, explicit operator action.
-- The responsive login UI, authenticated catalog, on-demand learning answer reveal, server-selected quiz attempts, server-side grading, per-identity attempt history, and attempt audit events are implemented.
+- The responsive login UI, authenticated tenant-scoped catalog, on-demand learning answer reveal, server-selected quiz attempts, server-side grading, per-identity attempt history, and attempt audit events are implemented.
 - The browser no longer imports JSON test files. The legacy import completed for test bank `edutests-bsu`; Atlas verification confirmed 28 published tests, 510 questions, and 28 versions.
 - The owner has manually checked the local portal flow and reports that it appears to work. Vercel Production network access to Atlas has not been configured or verified.
 - The current importer supports legacy single-select and multi-select questions. Future question formats need a versioned schema and corresponding server-side display/scoring support before import.
@@ -71,4 +71,4 @@ Represent access to a bank explicitly. Shared test content does not imply shared
 
 ## Initial isolation rule
 
-Tenants may share test content, but cannot see or compare other tenants' attempts or audit records. Any cross-tenant reporting would require a separate explicit decision and authorization rule.
+Tenants may share a test bank, but each test is owned by one tenant. A tenant cannot see another tenant's tests, attempts, or audit records. Any cross-tenant access or reporting would require a separate explicit decision and authorization rule.

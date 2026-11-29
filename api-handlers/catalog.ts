@@ -19,7 +19,11 @@ export default async function handler(
     const identity = await getRequestIdentity(database, request, response)
     if (!identity) return
 
-    const tests = await getPublishedTests(database, identity.testBankId)
+    const tests = await getPublishedTests(
+      database,
+      identity.testBankId,
+      identity.tenantId
+    )
     const sourceMap = new Map<string, QuestionSource>()
     sourceMap.set('all', {
       key: 'all',

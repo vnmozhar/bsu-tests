@@ -39,6 +39,7 @@ export default async function handler(
       const test = await database.collection<TestDocument>('tests').findOne({
         _id: testId,
         testBankId: identity.testBankId,
+        tenantId: identity.tenantId,
       })
       if (!test) {
         sendJson(response, 404, { status: 'test_not_found' })
@@ -50,18 +51,26 @@ export default async function handler(
         ? await database.collection<EditorDraftDocument>('testDrafts').findOne({
             _id: test._id,
             testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
           })
         : null
       sendJson(response, 200, {
         status: 'ok',
         test: {
           id: test._id,
+          tenantId: test.tenantId,
+          author: test.author,
           subject: draft?.subject ?? test.subject,
           title: draft?.title ?? test.title,
           status: test.status,
           version: test.activeVersionId
             ? (await database.collection<TestVersionDocument>('testVersions').findOne(
-                { _id: test.activeVersionId },
+                {
+                  _id: test.activeVersionId,
+                  testId: test._id,
+                  testBankId: identity.testBankId,
+                  tenantId: identity.tenantId,
+                },
                 { projection: { version: 1 } }
               ))?.version ?? null
             : null,
@@ -130,6 +139,7 @@ export default async function handler(
     const test = await database.collection<TestDocument>('tests').findOne({
       _id: definition.testId,
       testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
     })
     if (!test) {
       sendJson(response, 404, { status: 'test_not_found' })

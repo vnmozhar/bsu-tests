@@ -70,6 +70,7 @@ export default async function handler(
     const pool = await getQuestionReferences(
       database,
       identity.testBankId,
+      identity.tenantId,
       body.sourceKey
     )
     if (!pool) {

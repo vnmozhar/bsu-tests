@@ -14,6 +14,8 @@ export interface LegacyQuestion {
 export interface TestDocument {
   _id: string
   testBankId: string
+  tenantId: string
+  author: string
   subjectId: string
   subject: string
   title: string
@@ -35,6 +37,8 @@ export interface TestVersionDocument {
   _id: string
   testId: string
   testBankId: string
+  tenantId: string
+  author: string
   version: number
   checksum: string
   schemaVersion: 1
@@ -106,11 +110,17 @@ export function reviewAnswer(
 
 export async function getPublishedTests(
   database: Db,
-  testBankId: string
+  testBankId: string,
+  tenantId: string
 ): Promise<PublishedTestDocument[]> {
   return database
     .collection<PublishedTestDocument>('tests')
-    .find({ testBankId, status: 'published', activeVersionId: { $type: 'string' } })
+    .find({
+      testBankId,
+      tenantId,
+      status: 'published',
+      activeVersionId: { $type: 'string' },
+    })
     .sort({ subject: 1, title: 1 })
     .toArray()
 }
@@ -118,9 +128,10 @@ export async function getPublishedTests(
 export async function getQuestionReferences(
   database: Db,
   testBankId: string,
+  tenantId: string,
   sourceKey: string
 ): Promise<QuestionReference[] | null> {
-  const tests = await getPublishedTests(database, testBankId)
+  const tests = await getPublishedTests(database, testBankId, tenantId)
   let selectedTests: TestDocument[]
 
   if (sourceKey === 'all') {
@@ -141,7 +152,12 @@ export async function getQuestionReferences(
     selectedTests.map((test) =>
       database
         .collection<TestVersionDocument>('testVersions')
-        .findOne({ _id: test.activeVersionId, testId: test._id, testBankId })
+        .findOne({
+          _id: test.activeVersionId,
+          testId: test._id,
+          testBankId,
+          tenantId,
+        })
     )
   )
   const references: QuestionReference[] = []

@@ -48,10 +48,12 @@ export default async function handler(
     const test = await database.collection<TestDocument>('tests').findOne({
       _id: body.testId,
       testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
     })
     const draft = await database.collection<EditorDraftDocument>('testDrafts').findOne({
       _id: body.testId,
       testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
     })
     if (!test) {
       sendJson(response, 404, { status: 'test_not_found' })
@@ -97,12 +99,21 @@ export default async function handler(
           .update(JSON.stringify({ schemaVersion: 1, questions: definition.questions }), 'utf8')
           .digest('hex')
         let version = await versions.findOne(
-          { testId: test._id, checksum, testBankId: identity.testBankId },
+          {
+            testId: test._id,
+            checksum,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          },
           { session }
         )
         if (!version) {
           const latestVersion = await versions.findOne(
-            { testId: test._id, testBankId: identity.testBankId },
+            {
+              testId: test._id,
+              testBankId: identity.testBankId,
+              tenantId: identity.tenantId,
+            },
             { session, sort: { version: -1 }, projection: { version: 1 } }
           )
           const nextVersion = (latestVersion?.version ?? 0) + 1
@@ -110,6 +121,8 @@ export default async function handler(
             _id: randomUUID(),
             testId: test._id,
             testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+            author: test.author,
             version: nextVersion,
             checksum,
             schemaVersion: 1,
@@ -123,12 +136,17 @@ export default async function handler(
         const subjectId = await ensureEditorSubject(
           database,
           identity.testBankId,
+          identity.tenantId,
           definition.subject,
           session
         )
         const publishedAt = new Date()
         await database.collection<TestDocument>('tests').updateOne(
-          { _id: test._id, testBankId: identity.testBankId },
+          {
+            _id: test._id,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          },
           {
             $set: {
               subjectId,
@@ -145,7 +163,11 @@ export default async function handler(
           { session }
         )
         await database.collection<EditorDraftDocument>('testDrafts').deleteOne(
-          { _id: test._id, testBankId: identity.testBankId },
+          {
+            _id: test._id,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          },
           { session }
         )
         await recordAuditEvent(

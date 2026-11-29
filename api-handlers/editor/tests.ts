@@ -30,7 +30,10 @@ export default async function handler(
     if (request.method === 'GET') {
       const tests = await database
         .collection<TestDocument>('tests')
-        .find({ testBankId: identity.testBankId })
+        .find({
+          testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
+        })
         .sort({ subject: 1, title: 1 })
         .toArray()
       const testIds = tests.map((test) => test._id)
@@ -38,10 +41,12 @@ export default async function handler(
         database.collection<EditorDraftDocument>('testDrafts').find({
           _id: { $in: testIds },
           testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
         }).toArray(),
         database.collection<TestVersionDocument>('testVersions').find({
           testId: { $in: tests.map((test) => test._id) },
           testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
         }, { projection: { _id: 1, testId: 1, version: 1 } }).toArray(),
       ])
       const draftById = new Map(drafts.map((draft) => [draft._id, draft]))
@@ -53,6 +58,8 @@ export default async function handler(
           : null
         return {
           id: test._id,
+          tenantId: test.tenantId,
+          author: test.author,
           subject: draft?.subject ?? test.subject,
           title: draft?.title ?? test.title,
           status: test.status,
@@ -100,6 +107,8 @@ export default async function handler(
     const test: TestDocument = {
       _id: testId,
       testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
+      author: identity.identifier,
       subjectId: '',
       subject: body.subject.trim(),
       title: body.title.trim(),

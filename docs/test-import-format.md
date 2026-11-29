@@ -36,7 +36,7 @@ Download [the version 1 JSON template](../public/templates/test-import.v1.json).
 - `tests` contains one or more tests. Each test requires a subject, title, and questions.
 - Question IDs must be positive integers unique within a test.
 - `selection` is `single` or `multiple`. Option keys are short letters, numbers, `_` or `-`; answers refer to those keys.
-- `testBankId` and `testId` are optional export metadata. An exported test ID can update a draft only when the package is imported back into the same bank. Imports into a different bank create new drafts.
+- `testBankId` and `testId` are optional export metadata. An exported test ID can update a draft only when the package is imported back into the same bank and tenant. Imports into another tenant create new drafts, even when both tenants share a bank.
 
 ## CSV
 
@@ -52,4 +52,4 @@ CSV is limited to the supported simple question types. Use JSON for nested or mo
 
 ## Import behavior
 
-The editor validates the complete file before writing anything and shows a preview of the tests and question counts. Confirming the import creates or updates drafts only; it does not publish them. Review each draft and explicitly publish it when ready. The import limits are 2 MB per file, 100 tests and 5,000 questions per package.
+The editor validates the complete file before writing anything and shows a preview of the tests and question counts. The server assigns each imported test to the active tenant and records the authenticated identity as its author; ownership cannot be overridden by file metadata. Confirming the import creates or updates drafts only; it does not publish them. Review each draft and explicitly publish it when ready. The import limits are 2 MB per file, 100 tests and 5,000 questions per package.

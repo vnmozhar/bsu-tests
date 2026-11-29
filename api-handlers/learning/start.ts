@@ -52,6 +52,7 @@ export default async function handler(
     const references = await getQuestionReferences(
       database,
       identity.testBankId,
+      identity.tenantId,
       body.sourceKey
     )
     if (!references) {
@@ -64,6 +65,7 @@ export default async function handler(
     const session: LearningSessionDocument = {
       _id: sessionId,
       accessIdentityId: identity._id,
+      tenantId: identity.tenantId,
       testBankId: identity.testBankId,
       questions: getLearningQuestionRefs(references),
       createdAt: now,
