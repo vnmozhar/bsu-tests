@@ -1,9 +1,17 @@
-node_modules
-dist
-dist-ssr
-*.local
+# Dependencies
+node_modules/
+
+# Build output
+/dist/
+/dist-ssr/
+
+# Local environment and secrets
 .env
 .env.*
 !.env.example
+
+# Local service metadata
+.vercel/
+
+# OS metadata
 .DS_Store
-.vercel
