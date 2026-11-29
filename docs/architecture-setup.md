@@ -7,8 +7,11 @@
 - Создан dev-кластер `edutests-bsu-dev` в AWS Frankfurt (`eu-central-1`).
 - При создании Atlas добавил IP разработчика для локального подключения. Автоматически созданный database user с ролью Atlas Admin удалён после раскрытия его учётных данных.
 - Создан `edutests_app_dev`; по сообщению владельца ему назначена роль `readWrite` только для базы `edutests-bsu-dev`.
-- Следующий шаг — получить connection URI для `edutests_app_dev` через **Connect → Drivers and Client Libraries → JavaScript** у кластера и сохранить его локально, не передавая в чат.
-- Текущий Vercel-план — Hobby. IP allowlist пока используется только для локального подключения; способ доступа Vercel Functions к Atlas Production будет выбран отдельно.
+- Локальный URI сохранён в корневом `.env.local`; он не добавлен в Git. Проверка `npm run check:atlas` успешно выполнила ping базы.
+- Добавлены серверный модуль переиспользуемого подключения [server/mongodb.ts](../server/mongodb.ts) и API-проверка [api/health.ts](../api/health.ts).
+- Для локального запуска Vercel Functions используется `npm run dev:vercel`, который загружает переменные из корневого `.env.local`.
+- Локальный вызов `GET /api/health` через Vercel CLI вернул `{"status":"ok"}`; подключение функции к Atlas подтверждено.
+- Текущий Vercel-план — Hobby. IP allowlist пока используется только для локального подключения; способ доступа Vercel Functions к Atlas Production отложен до настройки Production.
 
 ## 1. Целевая схема
 
@@ -30,6 +33,7 @@ MongoDB Atlas
 
 ```text
 api/
+  health.ts
   auth/
     login.ts
     logout.ts
@@ -43,6 +47,8 @@ api/
     subjects.ts
     tests.ts
     publish.ts
+server/
+  mongodb.ts
 src/
   pages/
     AdminPage.tsx
@@ -54,7 +60,7 @@ scripts/
   import-legacy-tests.ts
 ```
 
-Это целевая раскладка; перед внедрением нужно сверить маршруты с текущим SPA rewrite в [vercel.json](../vercel.json). Новые frontend-компоненты не должны импортировать закрытые файлы вопросов напрямую.
+Это целевая раскладка; на текущем этапе добавлены только `api/health.ts` и `server/mongodb.ts`. Перед добавлением остальных маршрутов нужно проверить их совместимость с текущим SPA rewrite в [vercel.json](../vercel.json). Новые frontend-компоненты не должны импортировать закрытые файлы вопросов напрямую.
 
 ## 3. MongoDB: коллекции и связи
 
