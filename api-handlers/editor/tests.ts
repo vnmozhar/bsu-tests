@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { recordAuditEvent } from '../../server/auth.js'
 import {
   getEditorIdentity,
+  getEditorTestQuestions,
   saveEditorDraft,
   type EditorDraftDocument,
   type EditorTestListItem,
@@ -89,8 +90,106 @@ export default async function handler(
       }
       throw error
     }
+
+    if (!isRecord(body)) {
+      sendJson(response, 400, { status: 'invalid_test_metadata' })
+      return
+    }
+
+    if (body.action !== undefined && body.action !== 'duplicate') {
+      sendJson(response, 400, { status: 'invalid_test_metadata' })
+      return
+    }
+
+    if (body.action === 'duplicate') {
+      if (typeof body.testId !== 'string' || !body.testId || body.testId.length > 100) {
+        sendJson(response, 400, { status: 'invalid_test_id' })
+        return
+      }
+
+      const sourceTestId = body.testId
+      const client = await getMongoClient()
+      const session = client.startSession()
+      let duplicate: TestDocument | null
+      try {
+        duplicate = await session.withTransaction(async () => {
+          const source = await database.collection<TestDocument>('tests').findOne({
+            _id: sourceTestId,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          }, { session })
+          if (!source) return null
+
+          const sourceDraft = await database.collection<EditorDraftDocument>('testDrafts').findOne({
+            _id: source._id,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          }, { session })
+          const questions = sourceDraft?.questions
+            ?? (await getEditorTestQuestions(database, source, session)).questions
+          const subject = sourceDraft?.subject ?? source.subject
+          const title = `Копия: ${sourceDraft?.title ?? source.title}`.slice(0, 160)
+          const testId = randomUUID()
+          const now = new Date()
+          const newTest: TestDocument = {
+            _id: testId,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+            author: identity.identifier,
+            subjectId: '',
+            subject,
+            title,
+            sourceFile: 'portal-editor-duplicate',
+            sourceType: 'portal-editor',
+            questionCount: questions.length,
+            status: 'draft',
+            createdAt: now,
+            updatedAt: now,
+          }
+          await saveEditorDraft(
+            database,
+            identity,
+            newTest,
+            { subject, title, questions },
+            session
+          )
+          await recordAuditEvent(
+            database,
+            request,
+            'editor.test_duplicated',
+            'success',
+            identity,
+            session,
+            {
+              sourceTestId: source._id,
+              testId,
+              questionCount: questions.length,
+            }
+          )
+          return newTest
+        })
+      } finally {
+        await session.endSession()
+      }
+
+      if (!duplicate) {
+        sendJson(response, 404, { status: 'test_not_found' })
+        return
+      }
+
+      sendJson(response, 201, {
+        status: 'ok',
+        test: {
+          id: duplicate._id,
+          subject: duplicate.subject,
+          title: duplicate.title,
+          status: 'draft',
+        },
+      })
+      return
+    }
+
     if (
-      !isRecord(body) ||
       typeof body.subject !== 'string' ||
       !body.subject.trim() ||
       body.subject.trim().length > 120 ||

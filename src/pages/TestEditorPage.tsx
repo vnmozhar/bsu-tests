@@ -18,6 +18,7 @@ import {
 } from 'antd'
 import {
   ArrowLeftOutlined,
+  CopyOutlined,
   DownloadOutlined,
   FileAddOutlined,
   PlusOutlined,
@@ -43,6 +44,8 @@ interface EditorQuestion {
 
 interface EditorTestSummary {
   id: string
+  tenantId: string
+  author: string
   subject: string
   title: string
   status: 'draft' | 'published'
@@ -300,6 +303,7 @@ export default function TestEditorPage({ onBack }: Props) {
   const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
   const [loading, setLoading] = useState(true)
   const [openingTestId, setOpeningTestId] = useState<string | null>(null)
+  const [duplicatingTestId, setDuplicatingTestId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [exportingFormat, setExportingFormat] = useState<ImportFormat | null>(null)
   const [error, setError] = useState('')
@@ -314,6 +318,7 @@ export default function TestEditorPage({ onBack }: Props) {
   const isBusy =
     loading ||
     openingTestId !== null ||
+    duplicatingTestId !== null ||
     saving ||
     exportingFormat !== null ||
     importLoading
@@ -372,6 +377,28 @@ export default function TestEditorPage({ onBack }: Props) {
       setError(getErrorMessage(requestError))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const duplicateTest = async (testId: string) => {
+    setDuplicatingTestId(testId)
+    setError('')
+    setNotice('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        test: { id: string; title: string }
+      }>('/api/editor/tests', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'duplicate', testId }),
+      })
+      setNotice(`Создан черновик «${response.test.title}».`)
+      await loadTests()
+      await openTest(response.test.id)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setDuplicatingTestId(null)
     }
   }
 
@@ -620,24 +647,44 @@ export default function TestEditorPage({ onBack }: Props) {
             ) : (
               <Space direction="vertical" size={8} style={{ width: '100%' }}>
                 {tests.map((test) => (
-                  <button
+                  <div
                     className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
                     key={test.id}
-                    disabled={isBusy}
-                    aria-busy={openingTestId === test.id}
-                    onClick={() => void openTest(test.id)}
                   >
-                    <span className="portal-editor-test-item-title-row">
-                      <span className="portal-editor-test-item-title">{test.title}</span>
-                      {openingTestId === test.id && <Spin size="small" />}
-                    </span>
-                    <span className="portal-editor-test-item-subject">{test.subject}</span>
-                    <span className="portal-editor-test-item-meta">
-                      {test.status === 'published' ? `Опубликован v${test.version ?? '?'}` : 'Черновик'}
-                      {test.hasDraft ? ' · есть изменения' : ''}
-                      {' · '}{test.questionCount} вопр.
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      className="portal-editor-test-select"
+                      disabled={isBusy}
+                      aria-busy={openingTestId === test.id}
+                      onClick={() => void openTest(test.id)}
+                    >
+                      <span className="portal-editor-test-item-title-row">
+                        <span className="portal-editor-test-item-title">{test.title}</span>
+                        {openingTestId === test.id && <Spin size="small" />}
+                      </span>
+                      <span className="portal-editor-test-item-subject">{test.subject}</span>
+                      <span className="portal-editor-test-item-owner">
+                        Тенант: {test.tenantId} · Автор: {test.author}
+                      </span>
+                      <span className="portal-editor-test-item-meta">
+                        {test.status === 'published' ? `Опубликован v${test.version ?? '?'}` : 'Черновик'}
+                        {test.hasDraft ? ' · есть изменения' : ''}
+                        {' · '}{test.questionCount} вопр.
+                      </span>
+                    </button>
+                    <Button
+                      type="text"
+                      size="small"
+                      shape="circle"
+                      icon={<CopyOutlined />}
+                      aria-label={`Дублировать тест ${test.title}`}
+                      title={`Дублировать тест ${test.title}`}
+                      loading={duplicatingTestId === test.id}
+                      disabled={isBusy && duplicatingTestId !== test.id}
+                      onClick={() => void duplicateTest(test.id)}
+                      className="portal-editor-test-duplicate"
+                    />
+                  </div>
                 ))}
               </Space>
             )}

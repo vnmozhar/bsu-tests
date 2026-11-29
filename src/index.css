@@ -720,19 +720,11 @@ body {
 .portal-editor-test-item {
   width: 100%;
   min-width: 0;
-  display: grid;
-  gap: 3px;
-  padding: 12px;
+  position: relative;
+  padding: 8px;
   border: 1px solid #e8e8e8;
   border-radius: 8px;
   background: #fff;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.portal-editor-test-item:disabled {
-  cursor: wait;
 }
 
 .portal-editor-test-item:hover,
@@ -741,8 +733,32 @@ body {
   background: #f0f7ff;
 }
 
+.portal-editor-test-select {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 4px 40px 4px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portal-editor-test-select:disabled {
+  cursor: wait;
+}
+
+.portal-editor-test-duplicate {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
 .portal-editor-test-item-title,
 .portal-editor-test-item-subject,
+.portal-editor-test-item-owner,
 .portal-editor-test-item-meta {
   overflow-wrap: anywhere;
 }
@@ -761,6 +777,7 @@ body {
 }
 
 .portal-editor-test-item-subject,
+.portal-editor-test-item-owner,
 .portal-editor-test-item-meta {
   color: #777;
   font-size: 12px;
