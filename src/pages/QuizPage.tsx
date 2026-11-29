@@ -5,6 +5,7 @@ import {
   Card,
   Checkbox,
   Col,
+  Divider,
   Grid,
   Progress,
   Radio,
@@ -15,7 +16,12 @@ import {
 } from 'antd'
 import {
   BookOutlined,
+  CheckCircleFilled,
+  CheckOutlined,
   ClockCircleOutlined,
+  CloseCircleFilled,
+  FlagFilled,
+  FlagOutlined,
   HomeOutlined,
   LeftOutlined,
   RightOutlined,
@@ -56,6 +62,7 @@ export default function QuizPage({
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState<Answers>({})
   const [reviews, setReviews] = useState<Record<string, AnswerReview>>({})
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set())
   const [timeLeft, setTimeLeft] = useState(secondsPerQuestion)
   const [checking, setChecking] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -63,6 +70,7 @@ export default function QuizPage({
   const answersRef = useRef(answers)
   const submittingRef = useRef(false)
   const submitRef = useRef(onSubmit)
+  const submitActionRef = useRef<() => Promise<void>>(async () => {})
 
   useEffect(() => {
     answersRef.current = answers
@@ -83,7 +91,7 @@ export default function QuizPage({
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((index) => Math.min(index + 1, questions.length - 1))
     } else {
-      void submitRef.current(answersRef.current)
+      void submitActionRef.current()
     }
   }, [checking, currentIndex, leaving, questions.length, submitting, timeLeft])
 
@@ -91,6 +99,7 @@ export default function QuizPage({
   const currentKey = getQuestionKey(currentQuestion)
   const currentAnswer = answers[currentKey] ?? []
   const currentReview = reviews[currentKey]
+  const currentFlagged = flaggedQuestions.has(currentKey)
   const answeredCount = Object.values(answers).filter((answer) => answer.length > 0).length
   const allAnswered = answeredCount === questions.length
   const progressPercent = Math.round((answeredCount / questions.length) * 100)
@@ -98,11 +107,16 @@ export default function QuizPage({
   const timerColor =
     timerRatio > 0.5 ? '#52c41a' : timerRatio > 0.25 ? '#fa8c16' : '#ff4d4f'
   const actionPending = checking || submitting || leaving
+  const showFeedback = feedbackMode === 'live' && !!currentReview
 
   const handleAnswer = (value: string[]) => {
-    if (actionPending) return
-    if (feedbackMode === 'live' && currentReview) return
-    setAnswers((current) => ({ ...current, [currentKey]: value }))
+    if (actionPending || (feedbackMode === 'live' && currentReview)) return
+    setAnswers((previous) => {
+      const next = { ...previous }
+      if (value.length === 0) delete next[currentKey]
+      else next[currentKey] = value
+      return next
+    })
   }
 
   const handleCheck = async () => {
@@ -111,7 +125,7 @@ export default function QuizPage({
     setActionError('')
     try {
       const review = await onCheck(currentQuestion, currentAnswer)
-      setReviews((current) => ({ ...current, [currentKey]: review }))
+      setReviews((previous) => ({ ...previous, [currentKey]: review }))
     } catch {
       setActionError('Не удалось проверить ответ. Проверьте соединение и попробуйте снова.')
     } finally {
@@ -132,48 +146,73 @@ export default function QuizPage({
       setActionError('Не удалось отправить попытку. Ваши ответы сохранены на этой странице; попробуйте снова.')
     }
   }
+  submitActionRef.current = handleSubmit
 
-  const navButtons = questions.map((question, index) => {
-    const key = getQuestionKey(question)
-    const review = reviews[key]
-    const isCurrent = currentIndex === index
-    const answered = (answers[key]?.length ?? 0) > 0
-    const background = isCurrent
-      ? '#1677ff'
-      : review
-        ? review.isCorrect
-          ? '#52c41a'
-          : '#ff4d4f'
-        : answered
-          ? '#8c8c8c'
-          : '#fff'
-
-    return (
-      <button
-        key={key}
-        type="button"
-        className="quiz-nav-btn"
-        aria-label={`Вопрос ${index + 1}${answered ? ', отвечен' : ''}`}
-        aria-current={isCurrent ? 'step' : undefined}
-        disabled={actionPending}
-        onClick={() => setCurrentIndex(index)}
-        style={{
-          background,
-          borderColor: isCurrent ? '#1677ff' : background === '#fff' ? '#d9d9d9' : background,
-          color: background === '#fff' ? '#595959' : '#fff',
-        }}
-      >
-        {index + 1}
-      </button>
-    )
-  })
+  const toggleFlag = () => {
+    setFlaggedQuestions((previous) => {
+      const next = new Set(previous)
+      if (next.has(currentKey)) next.delete(currentKey)
+      else next.add(currentKey)
+      return next
+    })
+  }
 
   const navigation = (
-    <Card size="small" title="Навигация по тесту" className="portal-navigation-card">
-      <div className="portal-question-navigation">{navButtons}</div>
+    <Card
+      size="small"
+      title={<Text strong style={{ fontSize: 13 }}>Навигация по тесту</Text>}
+      className="portal-navigation-card"
+      styles={{
+        header: { background: '#f5f5f5', borderBottom: '1px solid #e8e8e8' },
+        body: { padding: 14 },
+      }}
+    >
+      <div className="portal-question-navigation">
+        {questions.map((question, index) => {
+          const key = getQuestionKey(question)
+          const answer = answers[key]
+          const review = reviews[key]
+          const isCurrent = index === currentIndex
+          const isAnswered = !!answer?.length
+          const background = isCurrent
+            ? '#1677ff'
+            : feedbackMode === 'live' && review
+              ? review.isCorrect
+                ? '#52c41a'
+                : '#ff4d4f'
+              : isAnswered
+                ? '#8c8c8c'
+                : '#fff'
+
+          return (
+            <button
+              key={key}
+              type="button"
+              className="quiz-nav-btn"
+              aria-label={`Вопрос ${index + 1}${isAnswered ? ', отвечен' : ''}${flaggedQuestions.has(key) ? ', отмечен' : ''}`}
+              aria-current={isCurrent ? 'step' : undefined}
+              disabled={actionPending}
+              onClick={() => setCurrentIndex(index)}
+              style={{
+                background,
+                borderColor: background === '#fff' ? '#d9d9d9' : background,
+                color: background === '#fff' ? '#595959' : '#fff',
+              }}
+            >
+              {flaggedQuestions.has(key) && (
+                <FlagFilled aria-hidden="true" className="quiz-nav-flag" />
+              )}
+              {index + 1}
+            </button>
+          )
+        })}
+      </div>
       {feedbackMode === 'live' && (
         <Space wrap size={[6, 6]} style={{ marginTop: 12 }}>
           <Tag color="default">Не отвечено</Tag>
+          <Tag style={{ margin: 0, background: '#8c8c8c', color: '#fff', border: 'none' }}>
+            Отвечено
+          </Tag>
           <Tag color="success">Правильно</Tag>
           <Tag color="error">Неправильно</Tag>
         </Space>
@@ -181,46 +220,100 @@ export default function QuizPage({
     </Card>
   )
 
+  const infoPanel = (
+    <Card size="small" className="portal-quiz-info-card" styles={{ body: { padding: 12 } }}>
+      <Text type="secondary" className="portal-quiz-info-label">
+        Вопрос {currentIndex + 1}
+      </Text>
+      <div style={{ marginTop: 8 }}>
+        {currentAnswer.length > 0 ? (
+          <Tag color="success" icon={<CheckCircleFilled />} style={{ fontSize: 11 }}>
+            Отвечено
+          </Tag>
+        ) : (
+          <Tag color="default" style={{ fontSize: 11 }}>Не отвечено</Tag>
+        )}
+      </div>
+      <Divider style={{ margin: '10px 0' }} />
+      <Text type="secondary" style={{ fontSize: 11, display: 'block' }}>
+        Из / Максимальный балл
+      </Text>
+      <Text style={{ fontSize: 14, fontWeight: 600 }}>1.00</Text>
+      <Divider style={{ margin: '10px 0' }} />
+      <Button
+        type="text"
+        size="small"
+        icon={currentFlagged ? <FlagFilled /> : <FlagOutlined />}
+        aria-pressed={currentFlagged}
+        disabled={actionPending}
+        onClick={toggleFlag}
+        className="portal-quiz-flag-button"
+      >
+        {currentFlagged ? 'Снять отметку' : 'Отметить вопрос'}
+      </Button>
+    </Card>
+  )
+
   const optionItems = Object.entries(currentQuestion.options).map(([key, text]) => {
     const isCorrect = currentReview?.correctAnswer.includes(key) ?? false
     const isSelected = currentAnswer.includes(key)
-    const className =
-      currentReview && isCorrect
-        ? 'quiz-option-row correct'
-        : currentReview && isSelected
-          ? 'quiz-option-row wrong'
-          : 'quiz-option-row'
+    const className = showFeedback && isCorrect
+      ? 'quiz-option-row correct'
+      : showFeedback && isSelected
+        ? 'quiz-option-row wrong'
+        : 'quiz-option-row'
 
     return (
-      <div key={key} className={className}>
-        {currentQuestion.selection === 'multiple' ? (
-          <Checkbox value={key} style={{ width: '100%', margin: 0 }}>
-            <Text><strong>{key}.</strong> {text}</Text>
-          </Checkbox>
-        ) : (
-          <Radio value={key} style={{ width: '100%', margin: 0 }}>
-            <Text><strong>{key}.</strong> {text}</Text>
-          </Radio>
-        )}
+      <div key={key} className={`${className}${showFeedback ? ' disabled' : ''}`}>
+        <Row align="middle" gutter={8} style={{ flexWrap: 'nowrap' }}>
+          <Col flex="auto">
+            {currentQuestion.selection === 'multiple' ? (
+              <Checkbox value={key} style={{ width: '100%', margin: 0 }}>
+                <Text className="portal-quiz-option-text">
+                  <Text strong style={{ marginRight: 4 }}>{key}.</Text>
+                  {text}
+                </Text>
+              </Checkbox>
+            ) : (
+              <Radio value={key} style={{ width: '100%', margin: 0 }}>
+                <Text className="portal-quiz-option-text">
+                  <Text strong style={{ marginRight: 4 }}>{key}.</Text>
+                  {text}
+                </Text>
+              </Radio>
+            )}
+          </Col>
+          {showFeedback && isCorrect && (
+            <Col><CheckCircleFilled className="portal-correct-icon" /></Col>
+          )}
+          {showFeedback && isSelected && !isCorrect && (
+            <Col><CloseCircleFilled className="portal-wrong-icon" /></Col>
+          )}
+        </Row>
       </div>
     )
   })
 
   return (
-    <div className="portal-page">
+    <div className="portal-page portal-quiz-legacy">
       <header className="portal-header">
-        <Space>
+        <Space
+          className="portal-quiz-brand"
+          onClick={onGoHome}
+          title="На главную"
+        >
           <BookOutlined aria-hidden="true" />
           <Text className="portal-header-title">Портал тестирования</Text>
           {!isMobile && <Text className="portal-header-subtitle">/ Режим тестирования</Text>}
         </Space>
         <Space>
           <Text className="portal-header-counter">
-            {isMobile ? `${answeredCount}/${questions.length}` : `${answeredCount} / ${questions.length} отвечено`}
+            {isMobile ? `${answeredCount}/${questions.length}` : `${answeredCount} / ${questions.length} ответили`}
           </Text>
           <Button
             icon={<HomeOutlined />}
             aria-label="На главную"
+            title="На главную"
             loading={leaving}
             disabled={checking || submitting}
             onClick={onGoHome}
@@ -241,32 +334,49 @@ export default function QuizPage({
         />
       </div>
 
-      <main className="portal-content portal-quiz-content">
-        <Row gutter={[16, 16]}>
-          {!isMobile && isDesktop && <Col lg={5}>{navigation}</Col>}
-          <Col xs={24} lg={isDesktop ? 14 : 24}>
-            <Card className="portal-quiz-card">
-              <div className="portal-quiz-topline">
-                <Text type="secondary">Вопрос {currentIndex + 1} из {questions.length}</Text>
-                <Space>
+      <main className="portal-quiz-layout">
+        <Row gutter={[12, 12]}>
+          {isDesktop && <Col lg={4}>{infoPanel}</Col>}
+          <Col xs={24} lg={16}>
+            <Card className="portal-quiz-legacy-card">
+              <div className="portal-quiz-instruction">
+                <Text>
+                  {currentQuestion.selection === 'multiple'
+                    ? 'Выберите все правильные ответы'
+                    : 'Выберите правильный ответ'}
+                </Text>
+                <Space size={4}>
                   <ClockCircleOutlined style={{ color: timerColor }} />
-                  <Text strong style={{ color: timerColor }}>{timeLeft} сек</Text>
+                  <Text
+                    strong
+                    style={{
+                      color: timerColor,
+                      fontWeight: timeLeft / secondsPerQuestion <= 0.25 ? 700 : 500,
+                    }}
+                  >
+                    {timeLeft}s
+                  </Text>
                 </Space>
               </div>
-              <Paragraph className="portal-question-text portal-quiz-question">
-                {currentQuestion.question}
-              </Paragraph>
-              <Text type="secondary">
+
+              <div className="portal-quiz-question-heading">
+                <span className="portal-quiz-number">{currentIndex + 1}</span>
+                <Paragraph className="portal-question-text portal-quiz-question">
+                  {currentQuestion.question}
+                </Paragraph>
+              </div>
+              <Text type="secondary" className="portal-quiz-select-hint">
                 {currentQuestion.selection === 'multiple'
-                  ? 'Выберите все подходящие варианты'
-                  : 'Выберите один вариант'}
+                  ? 'Выберите все подходящие:'
+                  : 'Выберите один вариант:'}
               </Text>
 
               {currentQuestion.selection === 'multiple' ? (
                 <Checkbox.Group
                   value={currentAnswer}
                   onChange={(values) => handleAnswer(values.map(String))}
-                  disabled={actionPending || (feedbackMode === 'live' && !!currentReview)}
+                  style={{ display: 'block' }}
+                  disabled={actionPending || showFeedback}
                   className="portal-quiz-options"
                 >
                   <Space direction="vertical" size={0} style={{ width: '100%' }}>
@@ -276,8 +386,9 @@ export default function QuizPage({
               ) : (
                 <Radio.Group
                   value={currentAnswer[0]}
-                  onChange={(event) => handleAnswer([event.target.value as string])}
-                  disabled={actionPending || (feedbackMode === 'live' && !!currentReview)}
+                  onChange={(event) => handleAnswer([String(event.target.value)])}
+                  style={{ display: 'block' }}
+                  disabled={actionPending || showFeedback}
                   className="portal-quiz-options"
                 >
                   <Space direction="vertical" size={0} style={{ width: '100%' }}>
@@ -286,27 +397,33 @@ export default function QuizPage({
                 </Radio.Group>
               )}
 
-              {feedbackMode === 'live' && currentReview && (
-                <Alert
-                  className="portal-feedback"
-                  type={currentReview.isCorrect ? 'success' : 'error'}
-                  showIcon
-                  message={currentReview.isCorrect
-                    ? 'Верно!'
-                    : `Неверно. Правильный ответ: ${currentReview.correctAnswer.join(', ') || 'не установлен'}`}
-                  description={currentReview.explanation || undefined}
-                />
+              {showFeedback && currentReview && (
+                <>
+                  <Alert
+                    className="portal-feedback"
+                    type={currentReview.isCorrect ? 'success' : 'error'}
+                    showIcon
+                    message={currentReview.isCorrect
+                      ? 'Верно! Молодец.'
+                      : `Неверно. Правильный ответ: ${currentReview.correctAnswer.join(', ') || 'не установлен'}`}
+                  />
+                  {currentReview.explanation && (
+                    <div className="portal-answer-panel">
+                      <Space style={{ marginBottom: 4 }}>
+                        <Text strong style={{ color: '#874d00' }}>Объяснение</Text>
+                      </Space>
+                      <Text style={{ color: '#614700', lineHeight: 1.7, display: 'block' }}>
+                        {currentReview.explanation}
+                      </Text>
+                    </div>
+                  )}
+                </>
               )}
               {actionError && (
-                <Alert
-                  className="portal-feedback"
-                  type="error"
-                  showIcon
-                  message={actionError}
-                />
+                <Alert className="portal-feedback" type="error" showIcon message={actionError} />
               )}
 
-              <div className="portal-quiz-controls">
+              <div className="portal-quiz-controls portal-quiz-legacy-controls">
                 <Button
                   icon={<LeftOutlined />}
                   disabled={currentIndex === 0 || actionPending}
@@ -317,6 +434,7 @@ export default function QuizPage({
                 {feedbackMode === 'live' && !currentReview ? (
                   <Button
                     type="primary"
+                    icon={<CheckOutlined />}
                     loading={checking}
                     disabled={currentAnswer.length === 0 || submitting || leaving}
                     onClick={() => void handleCheck()}
@@ -330,6 +448,7 @@ export default function QuizPage({
                     iconPosition="end"
                     disabled={actionPending}
                     onClick={() => setCurrentIndex((index) => index + 1)}
+                    className="portal-quiz-next"
                   >
                     Далее
                   </Button>
@@ -340,14 +459,21 @@ export default function QuizPage({
                     loading={submitting}
                     disabled={!allAnswered || checking || leaving}
                     onClick={() => void handleSubmit()}
+                    className="portal-quiz-next"
                   >
                     Завершить попытку
                   </Button>
                 )}
               </div>
             </Card>
+            {!isDesktop && (
+              <div className="portal-quiz-mobile-panels">
+                {infoPanel}
+                {navigation}
+              </div>
+            )}
           </Col>
-          {!isDesktop && <Col xs={24}>{navigation}</Col>}
+          {isDesktop && <Col lg={4}>{navigation}</Col>}
         </Row>
       </main>
     </div>
