@@ -759,6 +759,9 @@ export default function TestEditorPage({ onBack }: Props) {
                 <Divider orientation="left" plain>
                   Вопросы ({activeTest.questions.length})
                 </Divider>
+                <Button icon={<PlusOutlined />} disabled={isBusy} onClick={addQuestion}>
+                  Добавить вопрос
+                </Button>
                 {activeTest.questions.map((question, index) => (
                   <QuestionCard
                     key={`${activeTest.id}-${question.id}-${index}`}
