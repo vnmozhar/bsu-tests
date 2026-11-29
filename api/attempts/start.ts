@@ -1,0 +1,133 @@
+import { randomInt, randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { getDatabase, getMongoClient } from '../../server/mongodb'
+import { recordAuditEvent } from '../../server/auth'
+import {
+  getQuestionReferences,
+  getPublicQuestion,
+  type QuestionReference,
+} from '../../server/legacy-tests'
+import {
+  ensureAttemptIndexes,
+  type AttemptDocument,
+} from '../../server/attempts'
+import { getRequestIdentity } from '../../server/request-identity'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function shuffle<T>(values: T[]): T[] {
+  for (let index = values.length - 1; index > 0; index -= 1) {
+    const swapIndex = randomInt(index + 1)
+    ;[values[index], values[swapIndex]] = [values[swapIndex], values[index]]
+  }
+  return values
+}
+
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  if (request.method !== 'POST') {
+    response.setHeader('Allow', 'POST')
+    sendJson(response, 405, { status: 'method_not_allowed' })
+    return
+  }
+
+  let body: unknown
+  try {
+    body = await readJsonBody(request)
+  } catch (error) {
+    if (error instanceof HttpInputError) {
+      sendJson(response, error.statusCode, { status: 'invalid_request' })
+      return
+    }
+    throw error
+  }
+
+  if (
+    !isRecord(body) ||
+    typeof body.sourceKey !== 'string' ||
+    !Number.isSafeInteger(body.questionCount) ||
+    (body.questionCount as number) < 1 ||
+    !['live', 'end'].includes(String(body.feedbackMode)) ||
+    !Number.isSafeInteger(body.secondsPerQuestion) ||
+    (body.secondsPerQuestion as number) < 5 ||
+    (body.secondsPerQuestion as number) > 60
+  ) {
+    sendJson(response, 400, { status: 'invalid_request' })
+    return
+  }
+
+  try {
+    const database = await getDatabase()
+    const identity = await getRequestIdentity(database, request, response)
+    if (!identity) return
+    await ensureAttemptIndexes(database)
+
+    const pool = await getQuestionReferences(
+      database,
+      identity.testBankId,
+      body.sourceKey
+    )
+    if (!pool) {
+      sendJson(response, 404, { status: 'not_found' })
+      return
+    }
+    if ((body.questionCount as number) > pool.length) {
+      sendJson(response, 400, { status: 'question_count_exceeds_source' })
+      return
+    }
+
+    const selected = shuffle([...pool]).slice(0, body.questionCount as number)
+    const attemptId = randomUUID()
+    const startedAt = new Date()
+    const attempt: AttemptDocument = {
+      _id: attemptId,
+      tenantId: identity.tenantId,
+      accessIdentityId: identity._id,
+      testBankId: identity.testBankId,
+      sourceKey: body.sourceKey,
+      feedbackMode: body.feedbackMode as 'live' | 'end',
+      secondsPerQuestion: body.secondsPerQuestion as number,
+      questions: selected.map(({ testId, questionId, versionId }) => ({
+        testId,
+        questionId,
+        versionId,
+      })),
+      startedAt,
+      expiresAt: new Date(startedAt.getTime() + 12 * 60 * 60 * 1_000),
+      status: 'in_progress',
+    }
+
+    const client = await getMongoClient()
+    const session = client.startSession()
+    try {
+      await session.withTransaction(async () => {
+        await database.collection<AttemptDocument>('attempts').insertOne(attempt, { session })
+        await recordAuditEvent(
+          database,
+          request,
+          'attempt.started',
+          'success',
+          identity,
+          session
+        )
+      })
+    } finally {
+      await session.endSession()
+    }
+
+    sendJson(response, 201, {
+      status: 'ok',
+      attemptId,
+      questions: selected.map((reference: QuestionReference) => getPublicQuestion(reference)),
+    })
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError'
+    console.error(`Attempt start failed (${errorName}).`)
+    sendJson(response, 503, { status: 'unavailable' })
+  }
+}

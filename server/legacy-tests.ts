@@ -1,0 +1,156 @@
+import type { Db } from 'mongodb'
+
+export type LegacySelection = 'single' | 'multiple'
+
+export interface LegacyQuestion {
+  id: number
+  question: string
+  selection: LegacySelection
+  options: Record<string, string>
+  correct_answer: string[]
+  explanation: string
+}
+
+export interface TestDocument {
+  _id: string
+  testBankId: string
+  subjectId: string
+  subject: string
+  title: string
+  sourceFile: string
+  sourceType: 'legacy-json'
+  questionCount: number
+  activeVersionId: string
+  status: 'published'
+}
+
+export interface TestVersionDocument {
+  _id: string
+  testId: string
+  testBankId: string
+  version: number
+  checksum: string
+  schemaVersion: 1
+  format: 'legacy-multiple-choice'
+  questions: LegacyQuestion[]
+  publishedAt: Date
+}
+
+export interface QuestionReference {
+  testId: string
+  questionId: number
+  versionId: string
+  question: LegacyQuestion
+}
+
+export interface PublicQuestion {
+  testId: string
+  id: number
+  question: string
+  selection: LegacySelection
+  options: Record<string, string>
+}
+
+export interface AnswerReview extends PublicQuestion {
+  answer: string[]
+  correctAnswer: string[]
+  isCorrect: boolean
+  explanation: string
+}
+
+export interface QuestionSource {
+  key: string
+  label: string
+  count: number
+  subjectId?: string
+  testId?: string
+}
+
+export function getPublicQuestion(reference: QuestionReference): PublicQuestion {
+  const { testId, question } = reference
+  return {
+    testId,
+    id: question.id,
+    question: question.question,
+    selection: question.selection,
+    options: question.options,
+  }
+}
+
+export function reviewAnswer(
+  reference: QuestionReference,
+  answer: string[]
+): AnswerReview {
+  const correctAnswer = reference.question.correct_answer
+  const normalizedAnswer = [...answer].sort()
+  const normalizedCorrect = [...correctAnswer].sort()
+
+  return {
+    ...getPublicQuestion(reference),
+    answer,
+    correctAnswer,
+    isCorrect:
+      correctAnswer.length > 0 &&
+      normalizedAnswer.length === normalizedCorrect.length &&
+      normalizedAnswer.every((key, index) => key === normalizedCorrect[index]),
+    explanation: reference.question.explanation,
+  }
+}
+
+export async function getPublishedTests(
+  database: Db,
+  testBankId: string
+): Promise<TestDocument[]> {
+  return database
+    .collection<TestDocument>('tests')
+    .find({ testBankId, status: 'published', sourceType: 'legacy-json' })
+    .sort({ subject: 1, title: 1 })
+    .toArray()
+}
+
+export async function getQuestionReferences(
+  database: Db,
+  testBankId: string,
+  sourceKey: string
+): Promise<QuestionReference[] | null> {
+  const tests = await getPublishedTests(database, testBankId)
+  let selectedTests: TestDocument[]
+
+  if (sourceKey === 'all') {
+    selectedTests = tests
+  } else if (sourceKey.startsWith('subject:')) {
+    const subjectId = sourceKey.slice('subject:'.length)
+    selectedTests = tests.filter((test) => test.subjectId === subjectId)
+  } else if (sourceKey.startsWith('test:')) {
+    const testId = sourceKey.slice('test:'.length)
+    selectedTests = tests.filter((test) => test._id === testId)
+  } else {
+    return null
+  }
+
+  if (selectedTests.length === 0) return null
+
+  const versions = await Promise.all(
+    selectedTests.map((test) =>
+      database
+        .collection<TestVersionDocument>('testVersions')
+        .findOne({ _id: test.activeVersionId, testId: test._id, testBankId })
+    )
+  )
+  const references: QuestionReference[] = []
+  for (let index = 0; index < selectedTests.length; index += 1) {
+    const test = selectedTests[index]
+    const version = versions[index]
+    if (!version) throw new Error('A published test is missing its active version.')
+
+    references.push(
+      ...version.questions.map((question) => ({
+        testId: test._id,
+        questionId: question.id,
+        versionId: version._id,
+        question,
+      }))
+    )
+  }
+  return references
+}

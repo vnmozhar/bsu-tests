@@ -59,3 +59,385 @@ body {
 .quiz-option-row.disabled {
   cursor: default;
 }
+
+body {
+  overflow-x: hidden;
+}
+
+.portal-login {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 5vw, 40px);
+  background: linear-gradient(135deg, #1a237e 0%, #1565c0 52%, #0277bd 100%);
+}
+
+.portal-login-card {
+  width: min(100%, 460px);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+}
+
+.portal-login-card .ant-card-body {
+  padding: clamp(24px, 6vw, 40px);
+}
+
+.portal-login-heading {
+  text-align: center;
+}
+
+.portal-login-heading h2 {
+  margin: 12px 0 4px;
+}
+
+.portal-login-heading > span {
+  display: block;
+}
+
+.portal-login-icon {
+  color: #1677ff;
+  font-size: 40px;
+}
+
+.portal-login-help {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f5f7fa;
+  text-align: center;
+}
+
+.portal-home-actions {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portal-home-identity {
+  max-width: min(36vw, 220px);
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.9);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-home-action {
+  width: 42px;
+  height: 42px;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 17px;
+}
+
+.portal-home-empty {
+  max-width: 760px;
+  margin-top: 20px;
+  color: #fff;
+  text-align: center;
+}
+
+.portal-page {
+  min-height: 100vh;
+  background: #f4f5f7;
+}
+
+.portal-header {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px clamp(12px, 3vw, 28px);
+  background: #1677ff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.portal-header > .ant-space {
+  min-width: 0;
+  color: #fff;
+}
+
+.portal-header-title,
+.portal-header-subtitle,
+.portal-header-counter {
+  color: #fff !important;
+}
+
+.portal-header-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.portal-header-subtitle {
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-size: 13px;
+}
+
+.portal-header-home {
+  min-width: 40px;
+  min-height: 40px;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.portal-progress {
+  padding: 6px clamp(12px, 3vw, 28px);
+  border-bottom: 1px solid #e8e8e8;
+  background: #fff;
+}
+
+.portal-content {
+  width: min(100% - 24px, 1040px);
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 28px) 0;
+}
+
+.portal-quiz-content {
+  width: min(100% - 20px, 1440px);
+}
+
+.portal-section-card,
+.portal-question-card,
+.portal-quiz-card,
+.portal-navigation-card,
+.portal-review-card,
+.portal-score-card {
+  border-radius: 10px;
+}
+
+.portal-question-text {
+  margin: 0;
+  color: #1a1a2e;
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.portal-question-number {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #1677ff;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.portal-options {
+  width: 100%;
+}
+
+.portal-option {
+  min-height: 40px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  background: #fafafa;
+  overflow-wrap: anywhere;
+}
+
+.portal-option.is-correct {
+  border-color: #b7eb8f;
+  background: #f6ffed;
+}
+
+.portal-option.is-wrong {
+  border-color: #ffa39e;
+  background: #fff2f0;
+}
+
+.portal-correct-icon {
+  flex: 0 0 auto;
+  color: #52c41a;
+}
+
+.portal-wrong-icon {
+  flex: 0 0 auto;
+  color: #ff4d4f;
+}
+
+.portal-answer-toggle {
+  margin-top: 10px;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+
+.portal-answer-panel {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid #ffe58f;
+  border-left: 3px solid #fa8c16;
+  border-radius: 6px;
+  background: #fffbe6;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.portal-loading,
+.portal-system-message {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+}
+
+.portal-system-message {
+  flex-direction: column;
+}
+
+.portal-quiz-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -4px 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.portal-quiz-question {
+  margin: 18px 0 10px;
+}
+
+.portal-quiz-options {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.portal-quiz-options .ant-checkbox-wrapper,
+.portal-quiz-options .ant-radio-wrapper {
+  min-height: 28px;
+  white-space: normal;
+}
+
+.portal-quiz-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.portal-quiz-controls .ant-btn {
+  min-height: 40px;
+}
+
+.portal-feedback {
+  margin-top: 16px;
+}
+
+.portal-question-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.portal-question-navigation .quiz-nav-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+
+.portal-score-card {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.portal-score-card .ant-card-body {
+  padding: clamp(24px, 5vw, 40px);
+}
+
+.portal-review-card .ant-card-body {
+  padding: 0 clamp(12px, 3vw, 24px);
+}
+
+.portal-review-question {
+  padding: 12px 0;
+}
+
+.portal-answer-summary {
+  margin-top: 12px;
+}
+
+.portal-bottom-action {
+  margin: 24px 0;
+  text-align: center;
+}
+
+@media (max-width: 575px) {
+  .portal-home {
+    padding: 76px 14px 20px !important;
+    justify-content: flex-start !important;
+  }
+
+  .portal-home-actions {
+    top: 12px;
+    right: 12px;
+    gap: 6px;
+  }
+
+  .portal-home-identity {
+    max-width: 34vw;
+    font-size: 12px;
+  }
+
+  .portal-home-action {
+    width: 40px;
+    height: 40px;
+  }
+
+  .portal-home > .ant-space {
+    margin-bottom: 24px !important;
+    text-align: center;
+  }
+
+  .portal-home h1 {
+    font-size: clamp(26px, 8vw, 34px) !important;
+  }
+
+  .portal-header-title {
+    max-width: 48vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .portal-header-counter {
+    font-size: 12px;
+  }
+
+  .portal-content {
+    width: min(100% - 16px, 1040px);
+  }
+
+  .portal-quiz-content {
+    width: min(100% - 12px, 1440px);
+  }
+
+  .portal-quiz-card .ant-card-body {
+    padding: 18px 14px;
+  }
+
+  .portal-quiz-controls {
+    justify-content: flex-start;
+  }
+
+  .portal-quiz-controls .ant-btn:last-child {
+    margin-left: auto;
+  }
+}

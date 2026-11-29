@@ -1,22 +1,40 @@
 import { useState } from 'react'
 import { Card, Typography, Space, Row, Col, Button, Tooltip } from 'antd'
-import { ReadOutlined, TrophyOutlined, BookOutlined, RightOutlined, HistoryOutlined } from '@ant-design/icons'
+import {
+  ReadOutlined,
+  TrophyOutlined,
+  BookOutlined,
+  RightOutlined,
+  HistoryOutlined,
+  LogoutOutlined,
+} from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
-import { questionSources } from '../utils/questionSources'
+import type { QuestionSource } from '../types'
 
 const { Title, Text, Paragraph } = Typography
 
 interface Props {
+  questionCount: number
+  identifier: string
+  sources: QuestionSource[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
+  onLogout: () => void
 }
 
-export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
-  const total = questionSources[0].count // 'all' source is always first
+export default function HomePage({
+  questionCount,
+  identifier,
+  sources,
+  onSelectLearn,
+  onSelectQuiz,
+  onLogout,
+}: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   return (
     <div
+      className="portal-home"
       style={{
         minHeight: '100vh',
         background: 'linear-gradient(135deg, #1a237e 0%, #1565c0 50%, #0277bd 100%)',
@@ -28,25 +46,27 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
         position: 'relative',
       }}
     >
-      {/* Sessions history icon — top right */}
-      <Tooltip title="История попыток" placement="left">
-        <Button
-          shape="circle"
-          icon={<HistoryOutlined />}
-          onClick={() => setDrawerOpen(true)}
-          style={{
-            position: 'absolute',
-            top: 20,
-            right: 20,
-            background: 'rgba(255,255,255,0.15)',
-            borderColor: 'rgba(255,255,255,0.35)',
-            color: '#fff',
-            fontSize: 18,
-            width: 42,
-            height: 42,
-          }}
-        />
-      </Tooltip>
+      <div className="portal-home-actions">
+        <Text className="portal-home-identity">{identifier}</Text>
+        <Tooltip title="История попыток" placement="left">
+          <Button
+            shape="circle"
+            aria-label="История попыток"
+            icon={<HistoryOutlined />}
+            onClick={() => setDrawerOpen(true)}
+            className="portal-home-action"
+          />
+        </Tooltip>
+        <Tooltip title="Выйти" placement="left">
+          <Button
+            shape="circle"
+            aria-label="Выйти"
+            icon={<LogoutOutlined />}
+            onClick={onLogout}
+            className="portal-home-action"
+          />
+        </Tooltip>
+      </div>
 
       {/* App title */}
       <Space direction="vertical" align="center" size={4} style={{ marginBottom: 48 }}>
@@ -55,7 +75,7 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
           Портал тестирования
         </Title>
         <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 15 }}>
-          Учебное тестирование · {total} вопросов
+          Учебное тестирование · {questionCount} вопросов
         </Text>
       </Space>
 
@@ -65,15 +85,17 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={onSelectLearn}
+            onClick={questionCount > 0 ? onSelectLearn : undefined}
+            aria-disabled={questionCount === 0}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: 'pointer',
+              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
+              opacity: questionCount > 0 ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}
-            styles={{ body: { padding: '36px 32px' } }}
+            styles={{ body: { padding: 'clamp(22px, 5vw, 36px)' } }}
             onMouseEnter={(e) => {
               ;(e.currentTarget as HTMLDivElement).style.borderColor = '#1677ff'
               ;(e.currentTarget as HTMLDivElement).style.boxShadow = '0 8px 32px rgba(22,119,255,0.25)'
@@ -102,7 +124,7 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
                   Режим обучения
                 </Title>
                 <Paragraph type="secondary" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
-                  Просмотр всех вопросов {total} с выделенными правильными ответами. Отлично подходит для изучения.
+                  Просматривайте вопросы и открывайте ответы по одному. Подходит для изучения.
                 </Paragraph>
               </div>
               <Text style={{ color: '#1677ff', fontWeight: 600, fontSize: 14 }}>
@@ -116,15 +138,17 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={onSelectQuiz}
+            onClick={questionCount > 0 ? onSelectQuiz : undefined}
+            aria-disabled={questionCount === 0}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: 'pointer',
+              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
+              opacity: questionCount > 0 ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}
-            styles={{ body: { padding: '36px 32px' } }}
+            styles={{ body: { padding: 'clamp(22px, 5vw, 36px)' } }}
             onMouseEnter={(e) => {
               ;(e.currentTarget as HTMLDivElement).style.borderColor = '#722ed1'
               ;(e.currentTarget as HTMLDivElement).style.boxShadow = '0 8px 32px rgba(114,46,209,0.25)'
@@ -153,7 +177,7 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
                   Режим тестирования
                 </Title>
                 <Paragraph type="secondary" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
-                  Пройдите случайный тест, чтобы проверить свои знания, и узнайте свой результат в конце.
+                  Пройдите случайный тест; результат рассчитывается на сервере после отправки ответов.
                 </Paragraph>
               </div>
               <Text style={{ color: '#722ed1', fontWeight: 600, fontSize: 14 }}>
@@ -164,7 +188,16 @@ export default function HomePage({ onSelectLearn, onSelectQuiz }: Props) {
         </Col>
       </Row>
 
-      <SessionsDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      {questionCount === 0 && (
+        <Text className="portal-home-empty">
+          Для этого банка пока не загружены тесты.
+        </Text>
+      )}
+      <SessionsDrawer
+        open={drawerOpen}
+        sources={sources}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   )
 }

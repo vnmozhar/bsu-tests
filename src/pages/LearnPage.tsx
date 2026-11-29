@@ -1,267 +1,242 @@
-import { useState, useMemo, useEffect } from 'react'
-import { Card, Typography, Space, Divider, Button, Row, Col, TreeSelect, Grid, Radio, Switch } from 'antd'
-import { CheckCircleFilled, HomeOutlined, BookOutlined, BulbOutlined, DatabaseOutlined } from '@ant-design/icons'
-import { getSourceByKey, questionSourceOptions } from '../utils/questionSources'
-import { shuffleOptions } from '../utils/shuffle'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Empty,
+  Grid,
+  Row,
+  Space,
+  Spin,
+  TreeSelect,
+  Typography,
+} from 'antd'
+import {
+  BookOutlined,
+  BulbOutlined,
+  CheckCircleFilled,
+  HomeOutlined,
+} from '@ant-design/icons'
+import type { AnswerReview, Question, QuestionSource } from '../types'
+import { ApiError, apiRequest } from '../utils/api'
+import { getQuestionSourceOptions } from '../utils/questionSources'
 
-const { Title, Text, Paragraph } = Typography
+const { Paragraph, Text, Title } = Typography
 const { useBreakpoint } = Grid
 
 interface Props {
+  sources: QuestionSource[]
   onGoHome: () => void
 }
 
-export default function LearnPage({ onGoHome }: Props) {
+interface LearningStartResponse {
+  status: string
+  sessionId: string
+  questions: Question[]
+}
+
+interface AnswerResponse {
+  status: string
+  review: AnswerReview
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.statusCode === 404) {
+    return 'В этом разделе пока нет загруженных вопросов.'
+  }
+  return 'Не удалось загрузить вопросы. Проверьте соединение и попробуйте снова.'
+}
+
+export default function LearnPage({ sources, onGoHome }: Props) {
   const screens = useBreakpoint()
   const isMobile = !screens.sm
   const [sourceKey, setSourceKey] = useState('all')
-  const [expanded, setExpanded] = useState<number[]>([])
-  const [shuffleAnswers, setShuffleAnswers] = useState(false)
-  const [labelStyle, setLabelStyle] = useState<'number' | 'cyrillic' | 'latin'>('cyrillic')
+  const [sessionId, setSessionId] = useState('')
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [reviews, setReviews] = useState<Record<string, AnswerReview>>({})
+  const [expanded, setExpanded] = useState<string[]>([])
+  const [revealing, setRevealing] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  // Reset expanded explanations when source changes
+  const sourceOptions = useMemo(() => getQuestionSourceOptions(sources), [sources])
+  const source = sources.find((item) => item.key === sourceKey) ?? sources[0]
+
   useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    setQuestions([])
+    setReviews({})
     setExpanded([])
+
+    apiRequest<LearningStartResponse>('/api/learning/start', {
+      method: 'POST',
+      body: JSON.stringify({ sourceKey }),
+    })
+      .then((result) => {
+        if (cancelled) return
+        setSessionId(result.sessionId)
+        setQuestions(result.questions)
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) setError(getErrorMessage(loadError))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
   }, [sourceKey])
 
-  const displayQuestions = useMemo(
-    () => getSourceByKey(sourceKey).questions.map((question) => {
-      const ordered = shuffleAnswers ? shuffleOptions(question) : question
-      const labels = labelStyle === 'number'
-        ? ['1', '2', '3', '4', '5', '6']
-        : labelStyle === 'latin' ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['а', 'б', 'в', 'г', 'д', 'е']
-      const entries = Object.entries(ordered.options)
-      const keyMap: Record<string, string> = {}
-      const options: Record<string, string> = {}
-      entries.forEach(([key, text], index) => {
-        const label = labels[index] ?? String(index + 1)
-        keyMap[key] = label
-        options[label] = text
-      })
-      const correct_answer = Array.isArray(ordered.correct_answer)
-        ? ordered.correct_answer.map((key) => keyMap[key])
-        : keyMap[ordered.correct_answer]
-      return { ...ordered, options, correct_answer }
-    }),
-    [sourceKey, shuffleAnswers, labelStyle]
-  )
+  const toggleAnswer = async (question: Question) => {
+    const key = `${question.testId}:${question.id}`
+    if (expanded.includes(key)) {
+      setExpanded((current) => current.filter((value) => value !== key))
+      return
+    }
+
+    if (!reviews[key]) {
+      setRevealing((current) => [...current, key])
+      try {
+        const result = await apiRequest<AnswerResponse>('/api/answer', {
+          method: 'POST',
+          body: JSON.stringify({
+            learningSessionId: sessionId,
+            testId: question.testId,
+            questionId: question.id,
+          }),
+        })
+        setReviews((current) => ({ ...current, [key]: result.review }))
+      } catch {
+        setError('Не удалось получить ответ. Обновите раздел и попробуйте снова.')
+        setRevealing((current) => current.filter((value) => value !== key))
+        return
+      }
+      setRevealing((current) => current.filter((value) => value !== key))
+    }
+
+    setExpanded((current) => [...current, key])
+  }
 
   const handleSourceChange = (value: string | number | undefined) => {
     if (value !== undefined) setSourceKey(String(value))
   }
 
-  const toggleExplanation = (id: number) => {
-    setExpanded((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    )
-  }
-
   return (
-    <div style={{ minHeight: '100vh', background: '#f4f5f7', display: 'flex', flexDirection: 'column' }}>
-      {/* Header */}
-      <div
-        style={{
-          background: '#1677ff',
-          padding: isMobile ? '0 12px' : '0 24px',
-          height: 54,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-          flexShrink: 0,
-        }}
-      >
-        <Space style={{ cursor: 'pointer' }} onClick={onGoHome} title="На главную">
-          <BookOutlined style={{ color: '#fff', fontSize: 18 }} />
-          <Text style={{ color: '#fff', fontSize: 16, fontWeight: 600 }}>Портал тестирования</Text>
-          {!isMobile && (
-            <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13 }}>/ Режим обучения</Text>
-          )}
+    <div className="portal-page">
+      <header className="portal-header">
+        <Space>
+          <BookOutlined aria-hidden="true" />
+          <Text className="portal-header-title">Портал тестирования</Text>
+          {!isMobile && <Text className="portal-header-subtitle">/ Режим обучения</Text>}
         </Space>
         <Button
           icon={<HomeOutlined />}
           aria-label="На главную"
-          title="На главную"
           onClick={onGoHome}
-          style={{
-            background: 'rgba(255,255,255,0.15)',
-            borderColor: 'rgba(255,255,255,0.3)',
-            color: '#fff',
-            width: isMobile ? 40 : undefined,
-            height: isMobile ? 40 : undefined,
-          }}
-          size={isMobile ? 'middle' : 'small'}
+          className="portal-header-home"
         >
           {!isMobile && 'На главную'}
         </Button>
-      </div>
+      </header>
 
-      {/* Content */}
-      <div style={{ flex: 1, padding: isMobile ? '16px 12px' : '24px 20px', maxWidth: 900, margin: '0 auto', width: '100%' }}>
-        {/* Page title */}
-        <Card style={{ marginBottom: 20, borderRadius: 10 }} styles={{ body: { padding: isMobile ? 16 : '20px 24px' } }}>
-          <Title level={3} style={{ margin: 0, marginBottom: 4 }}>
-            Все вопросы &amp; ответы
-          </Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
-            {displayQuestions.length} вопросов · Правильные ответы выделены зеленым · Нажмите{' '}
-            <BulbOutlined style={{ color: '#fa8c16' }} /> для объяснения
+      <main className="portal-content">
+        <Card className="portal-section-card">
+          <Title level={3} style={{ marginTop: 0 }}>Изучение вопросов</Title>
+          <Text type="secondary">
+            Ответы и пояснения загружаются с сервера только по вашему запросу.
+            {source ? ` В разделе ${source.label} — ${source.count} вопросов.` : ''}
           </Text>
           <TreeSelect
             value={sourceKey}
             onChange={handleSourceChange}
-            treeData={questionSourceOptions}
+            treeData={sourceOptions}
             treeDefaultExpandAll
             treeNodeFilterProp="title"
             size={isMobile ? 'large' : 'middle'}
             style={{ width: '100%', marginTop: 16 }}
-            suffixIcon={<DatabaseOutlined />}
             placeholder="Выберите предмет или тему"
           />
-          <Space direction={isMobile ? 'vertical' : 'horizontal'} size={16} style={{ marginTop: 16, width: '100%' }}>
-            <Space>
-              <Text>Случайный порядок ответов</Text>
-              <Switch checked={shuffleAnswers} onChange={setShuffleAnswers} />
-            </Space>
-            <Space wrap>
-              <Text>Нумерация:</Text>
-              <Radio.Group value={labelStyle} onChange={(event) => setLabelStyle(event.target.value)} optionType="button" buttonStyle="solid" size="small">
-                <Radio.Button value="number">Цифрами</Radio.Button>
-                <Radio.Button value="cyrillic">Кириллицей</Radio.Button>
-                <Radio.Button value="latin">Латиницей</Radio.Button>
-              </Radio.Group>
-            </Space>
-          </Space>
         </Card>
 
-        {/* Questions list */}
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          {displayQuestions.map((q, idx) => {
-            const explanation = q.explanation
-            const isExpanded = expanded.includes(q.id)
+        {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-            return (
-              <Card key={q.id} style={{ borderRadius: 8 }} styles={{ body: { padding: isMobile ? 16 : '20px 24px' } }}>
-                {/* Question header */}
-                <Row align="top" gutter={12} style={{ marginBottom: 14, flexWrap: 'nowrap' }}>
-                  <Col>
-                    <div
-                      style={{
-                        minWidth: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        background: '#1677ff',
-                        color: '#fff',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {idx + 1}
-                    </div>
-                  </Col>
-                  <Col flex="auto">
-                    <Paragraph
-                      style={{ fontSize: 14, lineHeight: 1.7, margin: 0, color: '#1a1a2e', fontWeight: 500 }}
-                    >
-                      {q.question}
-                    </Paragraph>
-                  </Col>
-                </Row>
-
-                <Divider style={{ margin: '0 0 12px' }} />
-
-                {/* Options */}
-                <Space direction="vertical" size={4} style={{ width: '100%', paddingLeft: isMobile ? 32 : 44 }}>
-                  {Object.entries(q.options).map(([key, text]) => {
-                    const correctArr = Array.isArray(q.correct_answer) ? q.correct_answer : [q.correct_answer]
-                    const isCorrect = correctArr.includes(key)
-                    return (
-                      <div
-                        key={key}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 6,
-                          background: isCorrect ? '#f6ffed' : '#fafafa',
-                          border: `1px solid ${isCorrect ? '#b7eb8f' : '#f0f0f0'}`,
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: 10,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 13,
-                            color: isCorrect ? '#389e0d' : '#595959',
-                            fontWeight: isCorrect ? 600 : 400,
-                            flex: 1,
-                            lineHeight: 1.5,
-                          }}
+        {loading ? (
+          <div className="portal-loading"><Spin size="large" /></div>
+        ) : questions.length === 0 ? (
+          <Empty description="В этом разделе пока нет вопросов" />
+        ) : (
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            {questions.map((question, index) => {
+              const key = `${question.testId}:${question.id}`
+              const review = reviews[key]
+              const isExpanded = expanded.includes(key)
+              const isRevealing = revealing.includes(key)
+              return (
+                <Card key={key} className="portal-question-card">
+                  <Row align="top" gutter={12} style={{ marginBottom: 14, flexWrap: 'nowrap' }}>
+                    <Col>
+                      <div className="portal-question-number">{index + 1}</div>
+                    </Col>
+                    <Col flex="auto">
+                      <Paragraph className="portal-question-text">{question.question}</Paragraph>
+                    </Col>
+                  </Row>
+                  <Divider style={{ margin: '0 0 12px' }} />
+                  <Space direction="vertical" size={4} className="portal-options">
+                    {Object.entries(question.options).map(([optionKey, text]) => {
+                      const isCorrect = review?.correctAnswer.includes(optionKey) ?? false
+                      return (
+                        <div
+                          key={optionKey}
+                          className={`portal-option${isCorrect && isExpanded ? ' is-correct' : ''}`}
                         >
-                          <span style={{ fontWeight: 700, marginRight: 6, color: isCorrect ? '#389e0d' : '#8c8c8c' }}>
-                            {key}.
-                          </span>
-                          {text}
-                        </Text>
-                        {isCorrect && (
-                          <CheckCircleFilled style={{ color: '#52c41a', fontSize: 16, flexShrink: 0, marginTop: 1 }} />
-                        )}
-                      </div>
-                    )
-                  })}
-                </Space>
+                          <Text>{optionKey}. {text}</Text>
+                          {isCorrect && isExpanded && (
+                            <CheckCircleFilled className="portal-correct-icon" />
+                          )}
+                        </div>
+                      )
+                    })}
+                  </Space>
 
-                {/* Explanation toggle */}
-                {explanation && (
-                  <div style={{ paddingLeft: isMobile ? 32 : 44, marginTop: 12 }}>
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<BulbOutlined style={{ color: '#fa8c16' }} />}
-                      onClick={() => toggleExplanation(q.id)}
-                      style={{ padding: '0 4px', color: isExpanded ? '#fa8c16' : '#8c8c8c', fontWeight: 500 }}
-                    >
-                      {isExpanded ? 'Скрыть объяснение' : 'Показать объяснение'}
-                    </Button>
+                  <Button
+                    type="text"
+                    icon={<BulbOutlined />}
+                    loading={isRevealing}
+                    onClick={() => void toggleAnswer(question)}
+                    className="portal-answer-toggle"
+                  >
+                    {isExpanded ? 'Скрыть ответ' : 'Показать ответ'}
+                  </Button>
 
-                    {isExpanded && (
-                      <div
-                        style={{
-                          marginTop: 8,
-                          padding: '12px 14px',
-                          background: '#fffbe6',
-                          border: '1px solid #ffe58f',
-                          borderLeft: '3px solid #fa8c16',
-                          borderRadius: 6,
-                        }}
-                      >
-                        <Text style={{ fontSize: 13, color: '#614700', lineHeight: 1.7 }}>
-                          {explanation}
-                        </Text>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </Card>
-            )
-          })}
-        </Space>
+                  {review && isExpanded && (
+                    <div className="portal-answer-panel">
+                      <Text strong>
+                        Правильный ответ: {review.correctAnswer.join(', ') || 'не установлен'}
+                      </Text>
+                      {review.explanation && (
+                        <Paragraph style={{ margin: '8px 0 0' }}>{review.explanation}</Paragraph>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              )
+            })}
+          </Space>
+        )}
 
-        {/* Bottom home button */}
-        <div style={{ textAlign: 'center', marginTop: 32, paddingBottom: 24 }}>
-          <Button
-            icon={<HomeOutlined />}
-            size="large"
-            onClick={onGoHome}
-            style={{ borderRadius: 8, height: 44, paddingInline: 28 }}
-          >
+        <div className="portal-bottom-action">
+          <Button icon={<HomeOutlined />} size="large" onClick={onGoHome}>
             На главную
           </Button>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

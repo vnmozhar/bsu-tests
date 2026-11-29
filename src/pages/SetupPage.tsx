@@ -6,33 +6,36 @@ import {
   PlayCircleOutlined, BookOutlined, BulbOutlined, CheckCircleOutlined, ClockCircleOutlined,
   HomeOutlined, DatabaseOutlined,
 } from '@ant-design/icons'
-import type { FeedbackMode } from '../types'
-import { getSourceByKey, questionSourceOptions } from '../utils/questionSources'
+import type { FeedbackMode, QuestionSource } from '../types'
+import { getQuestionSourceOptions } from '../utils/questionSources'
 
 const { Title, Text, Paragraph } = Typography
 const { useBreakpoint } = Grid
 
 interface Props {
+  sources: QuestionSource[]
   onStart: (count: number, mode: FeedbackMode, secondsPerQuestion: number, sourceKey: string) => void
   onGoHome: () => void
 }
 
-export default function SetupPage({ onStart, onGoHome }: Props) {
+export default function SetupPage({ sources, onStart, onGoHome }: Props) {
   const screens = useBreakpoint()
   const isMobile = !screens.sm
   const [sourceKey, setSourceKey] = useState('all')
   const [secondsPerQuestion, setSecondsPerQuestion] = useState(60)
   const [feedbackMode, setFeedbackMode] = useState<FeedbackMode>('end')
 
-  const source = getSourceByKey(sourceKey)
-  const total = source.count
+  const source = sources.find((item) => item.key === sourceKey) ?? sources[0]
+  const total = source?.count ?? 0
+  const sourceOptions = getQuestionSourceOptions(sources)
 
   const [count, setCount] = useState(Math.min(10, total))
 
   const handleSourceChange = (value: string | number | undefined) => {
     if (value === undefined) return
     const key = String(value)
-    const newSource = getSourceByKey(key)
+    const newSource = sources.find((item) => item.key === key)
+    if (!newSource) return
     setSourceKey(key)
     setCount((prev) => Math.min(prev, newSource.count))
   }
@@ -75,7 +78,7 @@ export default function SetupPage({ onStart, onGoHome }: Props) {
             <BookOutlined style={{ fontSize: 52, color: '#1677ff', marginBottom: 12, display: 'block' }} />
             <Title level={2} style={{ margin: 0, color: '#1a1a2e' }}>Портал тестирования</Title>
             <Text type="secondary" style={{ fontSize: 14 }}>
-              {source.label} · {total} вопросов
+              {source?.label ?? 'Банк вопросов'} · {total} вопросов
             </Text>
           </div>
 
@@ -89,7 +92,7 @@ export default function SetupPage({ onStart, onGoHome }: Props) {
             <TreeSelect
               value={sourceKey}
               onChange={handleSourceChange}
-              treeData={questionSourceOptions}
+              treeData={sourceOptions}
               treeDefaultExpandAll
               treeNodeFilterProp="title"
               size={isMobile ? 'large' : 'middle'}
@@ -251,6 +254,7 @@ export default function SetupPage({ onStart, onGoHome }: Props) {
             block
             icon={<PlayCircleOutlined />}
             onClick={() => onStart(count, feedbackMode, secondsPerQuestion, sourceKey)}
+            disabled={total === 0}
             style={{ height: 50, fontSize: 16, borderRadius: 8 }}
           >
             Начать тест

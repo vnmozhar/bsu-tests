@@ -2,7 +2,7 @@ import { MongoClient, type Db } from 'mongodb'
 
 let clientPromise: Promise<MongoClient> | undefined
 
-export async function getDatabase(): Promise<Db> {
+export async function getMongoClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI
   const databaseName = process.env.MONGODB_DB_NAME
 
@@ -22,5 +22,14 @@ export async function getDatabase(): Promise<Db> {
     })
   }
 
-  return (await clientPromise).db(databaseName)
+  return clientPromise
+}
+
+export async function getDatabase(): Promise<Db> {
+  const databaseName = process.env.MONGODB_DB_NAME
+  if (!databaseName) {
+    throw new Error('MONGODB_DB_NAME must be set.')
+  }
+
+  return (await getMongoClient()).db(databaseName)
 }

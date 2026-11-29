@@ -1,39 +1,102 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  Drawer, Button, Space, Typography, Tag, Empty, List, Divider, Popconfirm, Tooltip, Grid,
+  Alert,
+  Button,
+  Drawer,
+  Empty,
+  Grid,
+  List,
+  Space,
+  Spin,
+  Tag,
+  Tooltip,
+  Typography,
 } from 'antd'
 import {
-  DownloadOutlined, DeleteOutlined, ReadOutlined, TrophyOutlined,
-  CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  CloseCircleOutlined,
+  DownloadOutlined,
+  TrophyOutlined,
 } from '@ant-design/icons'
-import {
-  getSessions, clearSessions, downloadLog, formatDateTime, formatDuration,
-} from '../utils/sessions'
-import type { Session, QuizSession } from '../utils/sessions'
+import type { QuestionSource } from '../types'
+import { apiRequest } from '../utils/api'
+import { formatDuration, formatDateTime } from '../utils/sessions'
 
 const { Text } = Typography
 const { useBreakpoint } = Grid
 
+interface AttemptHistory {
+  id: string
+  sourceKey: string
+  startedAt: string
+  durationSeconds?: number
+  feedbackMode: 'live' | 'end'
+  questionCount: number
+  result: { correct: number; total: number; percent: number } | null
+  status: 'submitted' | 'abandoned'
+}
+
+interface HistoryResponse {
+  status: string
+  attempts: AttemptHistory[]
+}
+
 interface Props {
   open: boolean
+  sources: QuestionSource[]
   onClose: () => void
 }
 
-export default function SessionsDrawer({ open, onClose }: Props) {
+export default function SessionsDrawer({ open, sources, onClose }: Props) {
   const screens = useBreakpoint()
-  const [sessions, setSessions] = useState<Session[]>([])
+  const [attempts, setAttempts] = useState<AttemptHistory[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const sourceLabels = useMemo(
+    () => new Map(sources.map((source) => [source.key, source.label])),
+    [sources]
+  )
 
   useEffect(() => {
-    if (open) setSessions([...getSessions()].reverse()) // newest first
+    if (!open) return
+    let active = true
+    setLoading(true)
+    setError('')
+    apiRequest<HistoryResponse>('/api/attempts/history')
+      .then((response) => {
+        if (active) setAttempts(response.attempts)
+      })
+      .catch(() => {
+        if (active) setError('Не удалось загрузить историю попыток.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
   }, [open])
 
-  const handleClear = () => {
-    clearSessions()
-    setSessions([])
-  }
-
-  const handleDownload = () => {
-    downloadLog([...sessions].reverse()) // chronological order in file
+  const downloadHistory = () => {
+    const text = attempts
+      .map((attempt) => {
+        const date = new Date(attempt.startedAt).toISOString().replace('T', ' ').slice(0, 19)
+        const result = attempt.result
+          ? `${attempt.result.correct}/${attempt.result.total} (${attempt.result.percent}%)`
+          : 'прервано'
+        return `${date} | ${sourceLabels.get(attempt.sourceKey) ?? attempt.sourceKey} | ${attempt.questionCount} вопросов | ${result} | ${formatDuration(attempt.durationSeconds)}`
+      })
+      .reverse()
+      .join('\n')
+    const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'attempts.log'
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -42,145 +105,64 @@ export default function SessionsDrawer({ open, onClose }: Props) {
         <Space>
           <ClockCircleOutlined style={{ color: '#1677ff' }} />
           <span>История попыток</span>
-          {sessions.length > 0 && (
-            <Tag color="blue" style={{ fontWeight: 400 }}>
-              {sessions.length}
-            </Tag>
-          )}
+          {attempts.length > 0 && <Tag color="blue">{attempts.length}</Tag>}
         </Space>
       }
       open={open}
       onClose={onClose}
-      width={screens.sm ? 420 : '100vw'}
+      width={screens.sm ? 440 : '100vw'}
       extra={
-        sessions.length > 0 ? (
-          <Space>
-            <Tooltip title="Скачать sessions.log">
-              <Button
-                icon={<DownloadOutlined />}
-                size="small"
-                onClick={handleDownload}
-              >
-                Скачать .log
-              </Button>
-            </Tooltip>
-            <Popconfirm
-              title="Очистить все попытки?"
-              description="Это действие необратимо."
-              onConfirm={handleClear}
-              okText="Очистить"
-              okButtonProps={{ danger: true }}
-            >
-              <Button icon={<DeleteOutlined />} size="small" danger>
-                Очистить
-              </Button>
-            </Popconfirm>
-          </Space>
+        attempts.length > 0 ? (
+          <Tooltip title="Скачать attempts.log">
+            <Button icon={<DownloadOutlined />} size="small" onClick={downloadHistory}>
+              Скачать
+            </Button>
+          </Tooltip>
         ) : null
       }
     >
-      {sessions.length === 0 ? (
-        <Empty
-          description="Нет записанных попыток"
-          style={{ marginTop: 80 }}
-        />
+      {error && <Alert type="error" showIcon message={error} />}
+      {loading ? (
+        <div className="portal-loading"><Spin /></div>
+      ) : attempts.length === 0 ? (
+        <Empty description="Пока нет завершённых попыток" style={{ marginTop: 72 }} />
       ) : (
         <List
-          dataSource={sessions}
-          renderItem={(s, idx) => <SessionItem session={s} key={s.id} isFirst={idx === 0} />}
+          dataSource={attempts}
+          renderItem={(attempt) => (
+            <List.Item key={attempt.id}>
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                <Space wrap style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <Space>
+                    <TrophyOutlined style={{ color: '#722ed1' }} />
+                    <Text strong>Тест</Text>
+                    {attempt.status === 'abandoned' && <Tag color="warning">Прервано</Tag>}
+                  </Space>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {formatDateTime(new Date(attempt.startedAt).getTime())}
+                  </Text>
+                </Space>
+                <Text>{sourceLabels.get(attempt.sourceKey) ?? attempt.sourceKey}</Text>
+                <Space wrap>
+                  <Text type="secondary">{attempt.questionCount} вопросов</Text>
+                  {attempt.result ? (
+                    <Space size={4}>
+                      {attempt.result.percent >= 60
+                        ? <CheckCircleOutlined style={{ color: '#52c41a' }} />
+                        : <CloseCircleOutlined style={{ color: '#ff4d4f' }} />}
+                      <Text strong>{attempt.result.correct}/{attempt.result.total}</Text>
+                      <Text type="secondary">({attempt.result.percent}%)</Text>
+                    </Space>
+                  ) : null}
+                  <Text type="secondary">
+                    {formatDuration(attempt.durationSeconds)}
+                  </Text>
+                </Space>
+              </Space>
+            </List.Item>
+          )}
         />
       )}
     </Drawer>
-  )
-}
-
-function SessionItem({ session, isFirst }: { session: Session; isFirst: boolean }) {
-  const isQuiz = session.type === 'quiz'
-  const q = session as QuizSession
-
-  return (
-    <>
-      {!isFirst && <Divider style={{ margin: '0' }} />}
-      <div style={{ padding: '16px 0' }}>
-        {/* Header row */}
-        <Space style={{ marginBottom: 10, width: '100%', justifyContent: 'space-between' }} wrap>
-          <Space>
-            {isQuiz ? (
-              <TrophyOutlined style={{ color: '#722ed1', fontSize: 16 }} />
-            ) : (
-              <ReadOutlined style={{ color: '#1677ff', fontSize: 16 }} />
-            )}
-            <Tag
-              color={isQuiz ? 'purple' : 'blue'}
-              style={{ margin: 0, fontWeight: 600 }}
-            >
-              {isQuiz ? 'ТЕСТ' : 'ОБУЧЕНИЕ'}
-            </Tag>
-          </Space>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {formatDateTime(session.startTime)}
-          </Text>
-        </Space>
-
-        {/* Details */}
-        <div
-          style={{
-            background: '#fafafa',
-            borderRadius: 6,
-            padding: '10px 12px',
-            border: '1px solid #f0f0f0',
-          }}
-        >
-          {isQuiz ? (
-            <Space direction="vertical" size={4} style={{ width: '100%' }}>
-              <Space wrap>
-                <Text style={{ fontSize: 13 }}>
-                  <Text type="secondary">Вопросов: </Text>
-                  <Text strong>{q.setup.questionCount}</Text>
-                </Text>
-                <Text style={{ fontSize: 13 }}>
-                  <Text type="secondary">Режим: </Text>
-                  <Tag
-                    color={q.setup.feedbackMode === 'live' ? 'orange' : 'default'}
-                    style={{ margin: 0, fontSize: 11 }}
-                  >
-                    {q.setup.feedbackMode === 'live' ? 'По ходу' : 'В конце'}
-                  </Tag>
-                </Text>
-              </Space>
-
-              {q.result ? (
-                <Space wrap>
-                  {q.result.percent >= 60 ? (
-                    <CheckCircleOutlined style={{ color: '#52c41a' }} />
-                  ) : (
-                    <CloseCircleOutlined style={{ color: '#ff4d4f' }} />
-                  )}
-                  <Text style={{ fontSize: 13 }}>
-                    <Text strong style={{ color: q.result.percent >= 75 ? '#52c41a' : q.result.percent >= 60 ? '#fa8c16' : '#ff4d4f' }}>
-                      {q.result.correct}/{q.result.total}
-                    </Text>
-                    <Text type="secondary"> ({q.result.percent}%)</Text>
-                  </Text>
-                </Space>
-              ) : (
-                <Tag color="warning" style={{ margin: 0, fontSize: 11 }}>Прервано</Tag>
-              )}
-            </Space>
-          ) : (
-            <Text type="secondary" style={{ fontSize: 13 }}>
-              Просмотрены все вопросы
-            </Text>
-          )}
-
-          <Divider style={{ margin: '8px 0' }} />
-
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            <ClockCircleOutlined style={{ marginRight: 4 }} />
-            Длительность: <Text style={{ fontSize: 12 }}>{formatDuration(session.duration)}</Text>
-          </Text>
-        </div>
-      </div>
-    </>
   )
 }

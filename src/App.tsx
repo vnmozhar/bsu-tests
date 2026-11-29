@@ -1,112 +1,324 @@
-import { useState, useRef } from 'react'
-import { ConfigProvider } from 'antd'
+import { useEffect, useState } from 'react'
+import { Alert, Button, ConfigProvider, Spin, message } from 'antd'
 import HomePage from './pages/HomePage'
 import LearnPage from './pages/LearnPage'
+import LoginPage from './pages/LoginPage'
 import SetupPage from './pages/SetupPage'
 import QuizPage from './pages/QuizPage'
 import ResultsPage from './pages/ResultsPage'
-import type { Question, FeedbackMode } from './types'
-import { isAnswerCorrect } from './utils/answerUtils'
-import {
-  startLearnSession,
-  endLearnSession,
-  startQuizSession,
-  endQuizSession,
-} from './utils/sessions'
-import { shuffleOptions } from './utils/shuffle'
-import { getSourceByKey } from './utils/questionSources'
+import type {
+  AnswerReview,
+  FeedbackMode,
+  Question,
+  QuestionSource,
+  QuizResult,
+} from './types'
+import { ApiError, apiRequest } from './utils/api'
 
 type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results'
 
+interface Identity {
+  identifier: string
+  role: 'learner' | 'admin'
+}
+
+interface IdentityResponse {
+  status: string
+  identity: Identity
+}
+
+interface CatalogResponse {
+  status: string
+  sources: QuestionSource[]
+}
+
+interface AttemptStartResponse {
+  status: string
+  attemptId: string
+  questions: Question[]
+}
+
+interface AttemptSubmitResponse {
+  status: string
+  result: QuizResult
+  questions: AnswerReview[]
+}
+
+interface AnswerResponse {
+  status: string
+  review: AnswerReview
+}
+
+interface AttemptActionResponse {
+  status: string
+}
+
+interface LoginResponse extends IdentityResponse {}
+
+function getCatalogError(error: unknown): string {
+  if (error instanceof ApiError && error.statusCode === 401) {
+    return 'Сессия истекла. Войдите в портал ещё раз.'
+  }
+  return 'Не удалось загрузить тестовый банк. Попробуйте обновить данные.'
+}
+
 export default function App() {
   const [view, setView] = useState<View>('home')
+  const [identity, setIdentity] = useState<Identity | null>(null)
+  const [authChecked, setAuthChecked] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [sources, setSources] = useState<QuestionSource[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
   const [questions, setQuestions] = useState<Question[]>([])
   const [feedbackMode, setFeedbackMode] = useState<FeedbackMode>('end')
   const [secondsPerQuestion, setSecondsPerQuestion] = useState(30)
-  const [finalAnswers, setFinalAnswers] = useState<Record<number, string | string[]>>({})
-  const sessionId = useRef<string | null>(null)
+  const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
+  const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
 
-  const goHome = () => {
-    if (sessionId.current) {
-      if (view === 'learn') endLearnSession(sessionId.current)
-      else if (view === 'quiz') endQuizSession(sessionId.current)
-      sessionId.current = null
+  useEffect(() => {
+    let active = true
+    apiRequest<IdentityResponse>('/api/auth/session')
+      .then((response) => {
+        if (active) setIdentity(response.identity)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (!(error instanceof ApiError && error.statusCode === 401)) {
+          setAuthError('Не удалось проверить сессию. Проверьте соединение и повторите вход.')
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setAuthError('Сессия истекла. Войдите в портал ещё раз.')
+      setAttemptId(null)
+      setIdentity(null)
+      setView('home')
+    }
+    window.addEventListener('portal:session-expired', handleExpiredSession)
+    return () => window.removeEventListener('portal:session-expired', handleExpiredSession)
+  }, [])
+
+  useEffect(() => {
+    if (!identity) {
+      setSources([])
+      setCatalogLoading(false)
+      return
+    }
+
+    let active = true
+    setCatalogLoading(true)
+    setCatalogError('')
+    apiRequest<CatalogResponse>('/api/catalog')
+      .then((response) => {
+        if (active) setSources(response.sources)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setCatalogError(getCatalogError(error))
+        if (error instanceof ApiError && error.statusCode === 401) {
+          setAuthError('Сессия истекла. Войдите в портал ещё раз.')
+          setIdentity(null)
+        }
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [identity])
+
+  const handleLogin = async (identifier: string, accessKey: string) => {
+    const response = await apiRequest<LoginResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, accessKey }),
+    })
+    setAuthError('')
+    setIdentity(response.identity)
+  }
+
+  const handleLogout = async () => {
+    try {
+      if (attemptId) {
+        await apiRequest<AttemptActionResponse>('/api/attempts/abandon', {
+          method: 'POST',
+          body: JSON.stringify({ attemptId }),
+        })
+      }
+      await apiRequest<AttemptActionResponse>('/api/auth/logout', { method: 'POST' })
+      setAttemptId(null)
+      setIdentity(null)
+      setView('home')
+    } catch {
+      message.error('Не удалось завершить сеанс. Проверьте соединение и повторите попытку.')
+    }
+  }
+
+  const handleGoHome = () => {
+    if (attemptId) {
+      void apiRequest<AttemptActionResponse>('/api/attempts/abandon', {
+        method: 'POST',
+        body: JSON.stringify({ attemptId }),
+      }).catch(() => {
+        message.error('Не удалось сохранить статус незавершённой попытки.')
+      })
+      setAttemptId(null)
     }
     setView('home')
   }
 
-  const handleSelectLearn = () => {
-    sessionId.current = startLearnSession()
-    setView('learn')
-  }
-
-  const handleStart = (
+  const handleStart = async (
     count: number,
     mode: FeedbackMode,
-    secPerQuestion: number,
+    seconds: number,
     sourceKey: string
   ) => {
-    const source = getSourceByKey(sourceKey)
-    sessionId.current = startQuizSession({
-      questionCount: count,
-      feedbackMode: mode,
-      secondsPerQuestion: secPerQuestion,
-      source: source.label,
-    })
-    const shuffled = [...source.questions].sort(() => Math.random() - 0.5)
-    setQuestions(shuffled.slice(0, count).map(shuffleOptions))
-    setFeedbackMode(mode)
-    setSecondsPerQuestion(secPerQuestion)
-    setFinalAnswers({})
-    setView('quiz')
+    try {
+      const response = await apiRequest<AttemptStartResponse>('/api/attempts/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          sourceKey,
+          questionCount: count,
+          feedbackMode: mode,
+          secondsPerQuestion: seconds,
+        }),
+      })
+      setQuestions(response.questions)
+      setAttemptId(response.attemptId)
+      setFeedbackMode(mode)
+      setSecondsPerQuestion(seconds)
+      setView('quiz')
+    } catch (error) {
+      message.error(getCatalogError(error))
+    }
   }
 
-  const handleSubmit = (answers: Record<number, string | string[]>) => {
-    const correct = questions.filter((q) => isAnswerCorrect(answers[q.id], q.correct_answer)).length
-    const total = questions.length
-    const percent = Math.round((correct / total) * 100)
-    if (sessionId.current) {
-      endQuizSession(sessionId.current, { correct, total, percent })
-      sessionId.current = null
-    }
-    setFinalAnswers(answers)
+  const handleCheck = async (question: Question, answer: string[]) => {
+    if (!attemptId) throw new Error('No active attempt.')
+    const response = await apiRequest<AnswerResponse>('/api/answer', {
+      method: 'POST',
+      body: JSON.stringify({
+        attemptId,
+        testId: question.testId,
+        questionId: question.id,
+        answer,
+      }),
+    })
+    return response.review
+  }
+
+  const handleSubmit = async (answers: Record<string, string[]>) => {
+    if (!attemptId) throw new Error('No active attempt.')
+    const submittedAnswers = Object.entries(answers).map(([key, answer]) => {
+      const separator = key.lastIndexOf(':')
+      return {
+        testId: key.slice(0, separator),
+        questionId: Number(key.slice(separator + 1)),
+        answer,
+      }
+    })
+    const response = await apiRequest<AttemptSubmitResponse>('/api/attempts/submit', {
+      method: 'POST',
+      body: JSON.stringify({ attemptId, answers: submittedAnswers }),
+    })
+    setResultQuestions(response.questions)
+    setQuizResult(response.result)
+    setAttemptId(null)
     setView('results')
+  }
+
+  const retryCatalog = () => {
+    setIdentity((current) => (current ? { ...current } : current))
+  }
+
+  let content
+  if (!authChecked) {
+    content = <div className="portal-loading"><Spin size="large" /></div>
+  } else if (!identity) {
+    content = <LoginPage onLogin={handleLogin} initialError={authError} />
+  } else if (catalogLoading) {
+    content = <div className="portal-loading"><Spin size="large" /></div>
+  } else if (catalogError) {
+    content = (
+      <main className="portal-system-message">
+        <Alert type="error" showIcon message="Банк тестов недоступен" description={catalogError} />
+        <Button type="primary" onClick={retryCatalog}>Повторить</Button>
+        <Button onClick={() => void handleLogout()}>Выйти</Button>
+      </main>
+    )
+  } else if (view === 'home') {
+    const total = sources.find((source) => source.key === 'all')?.count ?? 0
+    content = (
+      <HomePage
+        questionCount={total}
+        identifier={identity.identifier}
+        sources={sources}
+        onSelectLearn={() => setView('learn')}
+        onSelectQuiz={() => setView('setup')}
+        onLogout={() => void handleLogout()}
+      />
+    )
+  } else if (view === 'learn') {
+    content = <LearnPage sources={sources} onGoHome={handleGoHome} />
+  } else if (view === 'setup') {
+    content = (
+      <SetupPage
+        sources={sources}
+        onStart={(count, mode, seconds, sourceKey) => void handleStart(count, mode, seconds, sourceKey)}
+        onGoHome={handleGoHome}
+      />
+    )
+  } else if (view === 'quiz') {
+    content = (
+      <QuizPage
+        questions={questions}
+        feedbackMode={feedbackMode}
+        secondsPerQuestion={secondsPerQuestion}
+        onCheck={handleCheck}
+        onSubmit={handleSubmit}
+        onGoHome={handleGoHome}
+      />
+    )
+  } else if (quizResult) {
+    content = (
+      <ResultsPage
+        questions={resultQuestions}
+        result={quizResult}
+        onRestart={() => setView('setup')}
+        onGoHome={handleGoHome}
+      />
+    )
+  } else {
+    content = (
+      <main className="portal-system-message">
+        <Alert type="warning" showIcon message="Нет результатов для отображения" />
+        <Button onClick={handleGoHome}>На главную</Button>
+      </main>
+    )
   }
 
   return (
     <ConfigProvider
       theme={{
-        token: { colorPrimary: '#1677ff', borderRadius: 6 },
+        token: { colorPrimary: '#1677ff', borderRadius: 8 },
         components: {
           Layout: { bodyBg: '#f0f2f5', headerBg: '#1677ff' },
         },
       }}
     >
-      {view === 'home' && (
-        <HomePage
-          onSelectLearn={handleSelectLearn}
-          onSelectQuiz={() => setView('setup')}
-        />
-      )}
-      {view === 'learn' && <LearnPage onGoHome={goHome} />}
-      {view === 'setup' && <SetupPage onStart={handleStart} onGoHome={goHome} />}
-      {view === 'quiz' && (
-        <QuizPage
-          questions={questions}
-          feedbackMode={feedbackMode}
-          secondsPerQuestion={secondsPerQuestion}
-          onSubmit={handleSubmit}
-          onGoHome={goHome}
-        />
-      )}
-      {view === 'results' && (
-        <ResultsPage
-          questions={questions}
-          answers={finalAnswers}
-          onRestart={() => setView('setup')}
-          onGoHome={goHome}
-        />
-      )}
+      {content}
     </ConfigProvider>
   )
 }

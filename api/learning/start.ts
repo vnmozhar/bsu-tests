@@ -1,0 +1,84 @@
+import { randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { getDatabase } from '../../server/mongodb'
+import {
+  getQuestionReferences,
+  getPublicQuestion,
+} from '../../server/legacy-tests'
+import {
+  ensureLearningIndexes,
+  getLearningQuestionRefs,
+  type LearningSessionDocument,
+} from '../../server/learning'
+import { getRequestIdentity } from '../../server/request-identity'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  if (request.method !== 'POST') {
+    response.setHeader('Allow', 'POST')
+    sendJson(response, 405, { status: 'method_not_allowed' })
+    return
+  }
+
+  let body: unknown
+  try {
+    body = await readJsonBody(request)
+  } catch (error) {
+    if (error instanceof HttpInputError) {
+      sendJson(response, error.statusCode, { status: 'invalid_request' })
+      return
+    }
+    throw error
+  }
+
+  if (!isRecord(body) || typeof body.sourceKey !== 'string') {
+    sendJson(response, 400, { status: 'invalid_request' })
+    return
+  }
+
+  try {
+    const database = await getDatabase()
+    const identity = await getRequestIdentity(database, request, response)
+    if (!identity) return
+    await ensureLearningIndexes(database)
+
+    const references = await getQuestionReferences(
+      database,
+      identity.testBankId,
+      body.sourceKey
+    )
+    if (!references) {
+      sendJson(response, 404, { status: 'not_found' })
+      return
+    }
+
+    const now = new Date()
+    const sessionId = randomUUID()
+    const session: LearningSessionDocument = {
+      _id: sessionId,
+      accessIdentityId: identity._id,
+      testBankId: identity.testBankId,
+      questions: getLearningQuestionRefs(references),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 12 * 60 * 60 * 1_000),
+    }
+    await database.collection<LearningSessionDocument>('learningSessions').insertOne(session)
+
+    sendJson(response, 201, {
+      status: 'ok',
+      sessionId,
+      questions: references.map(getPublicQuestion),
+    })
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError'
+    console.error(`Learning session start failed (${errorName}).`)
+    sendJson(response, 503, { status: 'unavailable' })
+  }
+}
