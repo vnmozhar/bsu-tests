@@ -1,0 +1,793 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Collapse,
+  Divider,
+  Empty,
+  Input,
+  Modal,
+  Radio,
+  Select,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd'
+import {
+  ArrowLeftOutlined,
+  DownloadOutlined,
+  FileAddOutlined,
+  PlusOutlined,
+  SaveOutlined,
+  UploadOutlined,
+} from '@ant-design/icons'
+import { ApiError, apiRequest } from '../utils/api'
+
+const { Paragraph, Text, Title } = Typography
+const { TextArea } = Input
+
+type Selection = 'single' | 'multiple'
+type ImportFormat = 'json' | 'csv'
+
+interface EditorQuestion {
+  id: number
+  question: string
+  selection: Selection
+  options: Record<string, string>
+  correct_answer: string[]
+  explanation: string
+}
+
+interface EditorTestSummary {
+  id: string
+  subject: string
+  title: string
+  status: 'draft' | 'published'
+  questionCount: number
+  hasDraft: boolean
+  version: number | null
+  updatedAt: string
+}
+
+interface EditorTest extends EditorTestSummary {
+  questions: EditorQuestion[]
+}
+
+interface ImportTestPreview {
+  testId: string | null
+  action: 'create_draft' | 'update_draft'
+  subject: string
+  title: string
+  questionCount: number
+}
+
+interface ImportPreview {
+  status: string
+  testBankId: string
+  tests: ImportTestPreview[]
+  totalQuestions: number
+}
+
+interface Props {
+  onBack: () => void
+}
+
+function getErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Не удалось связаться с сервером.'
+  const messages: Record<string, string> = {
+    editor_access_required: 'Для редактора тестов недостаточно прав.',
+    test_not_found: 'Тест не найден в активном банке.',
+    draft_not_found: 'Сначала сохраните черновик.',
+    nothing_to_export: 'Нет тестов с вопросами для экспорта.',
+  }
+  if (
+    error.status === 'invalid_test' ||
+    error.status === 'draft_invalid' ||
+    error.status === 'invalid_import'
+  ) {
+    return error.message
+  }
+  return messages[error.status] ?? 'Операция не выполнена. Попробуйте ещё раз.'
+}
+
+function getOptionKey(options: Record<string, string>): string {
+  for (let index = 0; index < 26; index += 1) {
+    const key = String.fromCharCode(65 + index)
+    if (!Object.prototype.hasOwnProperty.call(options, key)) return key
+  }
+  return ''
+}
+
+function downloadText(filename: string, content: string, mimeType: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+function QuestionCard({
+  question,
+  index,
+  onChange,
+  onRemove,
+}: {
+  question: EditorQuestion
+  index: number
+  onChange: (question: EditorQuestion) => void
+  onRemove: () => void
+}) {
+  const entries = Object.entries(question.options)
+  const updateOption = (oldKey: string, key: string, value: string) => {
+    const nextOptions: Record<string, string> = {}
+    for (const [currentKey, currentValue] of entries) {
+      if (currentKey === oldKey) {
+        if (key) nextOptions[key] = value
+      } else {
+        nextOptions[currentKey] = currentValue
+      }
+    }
+    const nextAnswers = question.correct_answer.map((answer) =>
+      answer === oldKey ? key : answer
+    ).filter(Boolean)
+    onChange({ ...question, options: nextOptions, correct_answer: [...new Set(nextAnswers)] })
+  }
+  const removeOption = (key: string) => {
+    const nextOptions = { ...question.options }
+    delete nextOptions[key]
+    onChange({
+      ...question,
+      options: nextOptions,
+      correct_answer: question.correct_answer.filter((answer) => answer !== key),
+    })
+  }
+  const setCorrectAnswers = (answers: string[]) => {
+    onChange({
+      ...question,
+      correct_answer: question.selection === 'single' ? answers.slice(0, 1) : answers,
+    })
+  }
+
+  return (
+    <Card
+      size="small"
+      className="portal-editor-question"
+      title={`Вопрос ${index + 1}`}
+      extra={<Button danger type="text" onClick={onRemove}>Удалить</Button>}
+    >
+      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <TextArea
+          aria-label={`Текст вопроса ${index + 1}`}
+          value={question.question}
+          autoSize={{ minRows: 2, maxRows: 6 }}
+          maxLength={10_000}
+          placeholder="Введите текст вопроса"
+          onChange={(event) => onChange({ ...question, question: event.target.value })}
+        />
+        <div className="portal-editor-question-type">
+          <Text strong>Тип выбора</Text>
+          <Select<Selection>
+            aria-label={`Тип выбора вопроса ${index + 1}`}
+            value={question.selection}
+            options={[
+              { value: 'single', label: 'Один правильный ответ' },
+              { value: 'multiple', label: 'Несколько правильных ответов' },
+            ]}
+            onChange={(selection) =>
+              onChange({
+                ...question,
+                selection,
+                correct_answer:
+                  selection === 'single' ? question.correct_answer.slice(0, 1) : question.correct_answer,
+              })
+            }
+          />
+        </div>
+
+        <div className="portal-editor-options">
+          <Text strong>Варианты ответа</Text>
+          {entries.map(([key, value]) => (
+            <div className="portal-editor-option-row" key={`${question.id}-${key}`}>
+              <Input
+                aria-label={`Ключ варианта ${key}`}
+                value={key}
+                maxLength={20}
+                onChange={(event) => {
+                  const nextKey = event.target.value.trim()
+                  if (
+                    /^[A-Za-z0-9_-]{1,20}$/.test(nextKey) &&
+                    (nextKey === key ||
+                      !Object.prototype.hasOwnProperty.call(question.options, nextKey))
+                  ) {
+                    updateOption(key, nextKey, value)
+                  }
+                }}
+              />
+              <Input
+                aria-label={`Текст варианта ${key}`}
+                value={value}
+                maxLength={5_000}
+                placeholder="Текст варианта"
+                onChange={(event) => updateOption(key, key, event.target.value)}
+              />
+              <Button
+                aria-label={`Удалить вариант ${key}`}
+                danger
+                disabled={entries.length <= 2}
+                onClick={() => removeOption(key)}
+              >
+                Удалить
+              </Button>
+            </div>
+          ))}
+          <Button
+            icon={<PlusOutlined />}
+            disabled={!getOptionKey(question.options)}
+            onClick={() => {
+              const key = getOptionKey(question.options)
+              if (key) onChange({ ...question, options: { ...question.options, [key]: '' } })
+            }}
+          >
+            Добавить вариант
+          </Button>
+        </div>
+
+        <div>
+          <Text strong>Правильный ответ</Text>
+          <div className="portal-editor-answer-choice">
+            {question.selection === 'single' ? (
+              <Radio.Group
+                value={question.correct_answer[0]}
+                onChange={(event) => setCorrectAnswers(event.target.value ? [event.target.value] : [])}
+              >
+                <Space wrap>
+                  {entries.map(([key, value]) => (
+                    <Radio key={key} value={key} disabled={!value.trim()}>
+                      {key}: {value || 'Вариант не заполнен'}
+                    </Radio>
+                  ))}
+                </Space>
+              </Radio.Group>
+            ) : (
+              <Checkbox.Group
+                value={question.correct_answer}
+                onChange={(value) => setCorrectAnswers(value as string[])}
+                options={entries.map(([key, value]) => ({
+                  value: key,
+                  label: `${key}: ${value || 'Вариант не заполнен'}`,
+                  disabled: !value.trim(),
+                }))}
+              />
+            )}
+          </div>
+        </div>
+
+        <div>
+          <Text strong>Пояснение</Text>
+          <TextArea
+            aria-label={`Пояснение вопроса ${index + 1}`}
+            value={question.explanation}
+            autoSize={{ minRows: 2, maxRows: 5 }}
+            maxLength={10_000}
+            placeholder="Пояснение к правильному ответу"
+            onChange={(event) =>
+              onChange({ ...question, explanation: event.target.value })
+            }
+          />
+        </div>
+      </Space>
+    </Card>
+  )
+}
+
+export default function TestEditorPage({ onBack }: Props) {
+  const [tests, setTests] = useState<EditorTestSummary[]>([])
+  const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newSubject, setNewSubject] = useState('')
+  const [newTitle, setNewTitle] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [importFile, setImportFile] = useState<{ format: ImportFormat; content: string; name: string } | null>(null)
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+
+  const loadTests = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await apiRequest<{ status: string; tests: EditorTestSummary[] }>(
+        '/api/editor/tests'
+      )
+      setTests(response.tests)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadTests()
+  }, [loadTests])
+
+  const openTest = async (testId: string) => {
+    setError('')
+    try {
+      const response = await apiRequest<{ status: string; test: EditorTest }>(
+        `/api/editor/test?testId=${encodeURIComponent(testId)}`
+      )
+      setActiveTest(response.test)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  const createTest = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        test: { id: string }
+      }>('/api/editor/tests', {
+        method: 'POST',
+        body: JSON.stringify({ subject: newSubject, title: newTitle }),
+      })
+      setCreateOpen(false)
+      setNewSubject('')
+      setNewTitle('')
+      await loadTests()
+      await openTest(response.test.id)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateQuestion = (index: number, question: EditorQuestion) => {
+    setActiveTest((current) => {
+      if (!current) return current
+      const questions = [...current.questions]
+      questions[index] = question
+      return { ...current, questions }
+    })
+  }
+
+  const saveDraft = async (test = activeTest) => {
+    if (!test) return false
+    setSaving(true)
+    setError('')
+    try {
+      await apiRequest('/api/editor/test', {
+        method: 'PUT',
+        body: JSON.stringify({
+          testId: test.id,
+          subject: test.subject,
+          title: test.title,
+          questions: test.questions,
+        }),
+      })
+      setNotice('Черновик сохранён. Опубликованная версия теста пока не изменена.')
+      await loadTests()
+      return true
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const publishTest = async () => {
+    if (!activeTest) return
+    const saved = await saveDraft(activeTest)
+    if (!saved) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        version: { id: string; version: number }
+      }>('/api/editor/publish', {
+        method: 'POST',
+        body: JSON.stringify({ testId: activeTest.id }),
+      })
+      setNotice(`Опубликована версия ${response.version.version}.`)
+      await loadTests()
+      await openTest(activeTest.id)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const exportBank = async (format: ImportFormat) => {
+    setError('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        filename: string
+        content: string
+      }>(`/api/editor/export?format=${format}`)
+      downloadText(
+        response.filename,
+        response.content,
+        format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8'
+      )
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
+
+  const previewImport = async () => {
+    if (!importFile) return
+    setImportLoading(true)
+    setError('')
+    setImportPreview(null)
+    try {
+      const response = await apiRequest<ImportPreview>('/api/editor/import', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'preview',
+          format: importFile.format,
+          content: importFile.content,
+        }),
+      })
+      setImportPreview(response)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const applyImport = async () => {
+    if (!importFile || !importPreview) return
+    setImportLoading(true)
+    setError('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        message: string
+      }>('/api/editor/import', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'apply',
+          format: importFile.format,
+          content: importFile.content,
+        }),
+      })
+      setNotice(response.message)
+      setImportOpen(false)
+      setImportFile(null)
+      setImportPreview(null)
+      await loadTests()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const addQuestion = () => {
+    if (!activeTest) return
+    const nextId = activeTest.questions.reduce((max, question) => Math.max(max, question.id), 0) + 1
+    setActiveTest({
+      ...activeTest,
+      questions: [
+        ...activeTest.questions,
+        {
+          id: nextId,
+          question: '',
+          selection: 'single',
+          options: { A: '', B: '' },
+          correct_answer: [],
+          explanation: '',
+        },
+      ],
+    })
+  }
+
+  const updateImportFile = async (file: File | undefined) => {
+    setImportPreview(null)
+    if (!file) {
+      setImportFile(null)
+      return
+    }
+    const nameParts = file.name.split('.')
+    const extension = nameParts[nameParts.length - 1]?.toLowerCase()
+    if ((extension !== 'json' && extension !== 'csv') || file.size > 2_000_000) {
+      setImportFile(null)
+      setError('Выберите JSON или CSV файл размером не более 2 МБ.')
+      return
+    }
+    setError('')
+    setImportFile({
+      format: extension,
+      content: await file.text(),
+      name: file.name,
+    })
+  }
+
+  return (
+    <main className="portal-editor-page">
+      <header className="portal-editor-header">
+        <Button icon={<ArrowLeftOutlined />} onClick={onBack}>На главную</Button>
+        <Title level={2}>Редактор тестов</Title>
+        <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Импорт</Button>
+      </header>
+
+      <section className="portal-editor-layout">
+        {error && <Alert type="error" showIcon message={error} closable onClose={() => setError('')} />}
+        {notice && <Alert type="success" showIcon message={notice} closable onClose={() => setNotice('')} />}
+
+        <Card className="portal-editor-toolbar">
+          <Space wrap>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              Новый тест
+            </Button>
+            <Button icon={<DownloadOutlined />} onClick={() => void exportBank('json')}>
+              Экспорт JSON
+            </Button>
+            <Button icon={<DownloadOutlined />} onClick={() => void exportBank('csv')}>
+              Экспорт CSV
+            </Button>
+            <a href="/templates/test-import.v1.json" download="test-import.v1.json">
+              JSON-шаблон
+            </a>
+            <a href="/templates/test-import.v1.csv" download="test-import.v1.csv">
+              CSV-шаблон
+            </a>
+          </Space>
+        </Card>
+
+        <div className="portal-editor-columns">
+          <Card
+            title={`Тесты (${tests.length})`}
+            className="portal-editor-test-list"
+            extra={<Button onClick={() => void loadTests()}>Обновить</Button>}
+          >
+            {loading ? (
+              <div className="portal-admin-loading"><Spin /></div>
+            ) : tests.length === 0 ? (
+              <Empty description="В этом банке пока нет тестов." />
+            ) : (
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                {tests.map((test) => (
+                  <button
+                    className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
+                    key={test.id}
+                    onClick={() => void openTest(test.id)}
+                  >
+                    <span className="portal-editor-test-item-title">{test.title}</span>
+                    <span className="portal-editor-test-item-subject">{test.subject}</span>
+                    <span className="portal-editor-test-item-meta">
+                      {test.status === 'published' ? `Опубликован v${test.version ?? '?'}` : 'Черновик'}
+                      {test.hasDraft ? ' · есть изменения' : ''}
+                      {' · '}{test.questionCount} вопр.
+                    </span>
+                  </button>
+                ))}
+              </Space>
+            )}
+          </Card>
+
+          <Card className="portal-editor-workspace">
+            {!activeTest ? (
+              <Empty description="Выберите тест или создайте новый." />
+            ) : (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <div className="portal-editor-title-row">
+                  <div>
+                    <Title level={3}>{activeTest.title || 'Новый тест'}</Title>
+                    <Text type="secondary">
+                      {activeTest.status === 'published'
+                        ? `Опубликованная версия ${activeTest.version ?? ''}`
+                        : 'Тест ещё не опубликован'}
+                      {activeTest.hasDraft ? ' · редактируется черновик' : ''}
+                    </Text>
+                  </div>
+                  <Space wrap>
+                    <Button icon={<SaveOutlined />} loading={saving} onClick={() => void saveDraft()}>
+                      Сохранить черновик
+                    </Button>
+                    <Button type="primary" loading={saving} onClick={() => void publishTest()}>
+                      Опубликовать
+                    </Button>
+                  </Space>
+                </div>
+
+                <div className="portal-editor-metadata">
+                  <label>
+                    <Text strong>Предмет</Text>
+                    <Input
+                      aria-label="Предмет теста"
+                      value={activeTest.subject}
+                      maxLength={120}
+                      onChange={(event) =>
+                        setActiveTest({ ...activeTest, subject: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    <Text strong>Название теста</Text>
+                    <Input
+                      aria-label="Название теста"
+                      value={activeTest.title}
+                      maxLength={160}
+                      onChange={(event) =>
+                        setActiveTest({ ...activeTest, title: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <Divider orientation="left" plain>
+                  Вопросы ({activeTest.questions.length})
+                </Divider>
+                {activeTest.questions.map((question, index) => (
+                  <QuestionCard
+                    key={`${activeTest.id}-${question.id}-${index}`}
+                    question={question}
+                    index={index}
+                    onChange={(next) => updateQuestion(index, next)}
+                    onRemove={() =>
+                      setActiveTest({
+                        ...activeTest,
+                        questions: activeTest.questions.filter((_, itemIndex) => itemIndex !== index),
+                      })
+                    }
+                  />
+                ))}
+                <Button icon={<PlusOutlined />} onClick={addQuestion}>Добавить вопрос</Button>
+
+                <Collapse
+                  items={[{
+                    key: 'preview',
+                    label: 'Предпросмотр теста',
+                    children: activeTest.questions.length === 0 ? (
+                      <Empty description="Добавьте вопросы для предпросмотра." />
+                    ) : (
+                      <div className="portal-editor-preview">
+                        {activeTest.questions.map((question, index) => (
+                          <article key={`${question.id}-${index}`}>
+                            <Text strong>{index + 1}. {question.question || 'Текст вопроса не заполнен'}</Text>
+                            <ul>
+                              {Object.entries(question.options).map(([key, value]) => (
+                                <li key={key}>
+                                  {key}. {value || 'Текст варианта не заполнен'}
+                                  {question.correct_answer.includes(key) && <Tag color="green">Верный ответ</Tag>}
+                                </li>
+                              ))}
+                            </ul>
+                          </article>
+                        ))}
+                      </div>
+                    ),
+                  }]}
+                />
+              </Space>
+            )}
+          </Card>
+        </div>
+      </section>
+
+      <Modal
+        title="Создать тест"
+        open={createOpen}
+        onCancel={() => setCreateOpen(false)}
+        onOk={() => void createTest()}
+        okText="Создать"
+        confirmLoading={saving}
+        okButtonProps={{ disabled: !newSubject.trim() || !newTitle.trim() }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <label>
+            <Text strong>Предмет</Text>
+            <Input
+              aria-label="Предмет нового теста"
+              value={newSubject}
+              maxLength={120}
+              onChange={(event) => setNewSubject(event.target.value)}
+            />
+          </label>
+          <label>
+            <Text strong>Название теста</Text>
+            <Input
+              aria-label="Название нового теста"
+              value={newTitle}
+              maxLength={160}
+              onChange={(event) => setNewTitle(event.target.value)}
+            />
+          </label>
+        </Space>
+      </Modal>
+
+      <Modal
+        title="Импорт тестов"
+        open={importOpen}
+        onCancel={() => {
+          setImportOpen(false)
+          setImportPreview(null)
+          setImportFile(null)
+        }}
+        footer={[
+          <Button
+            key="cancel"
+            onClick={() => {
+              setImportOpen(false)
+              setImportPreview(null)
+              setImportFile(null)
+            }}
+          >
+            Отмена
+          </Button>,
+          <Button
+            key="preview"
+            icon={<FileAddOutlined />}
+            disabled={!importFile}
+            loading={importLoading}
+            onClick={() => void previewImport()}
+          >
+            Проверить и показать
+          </Button>,
+          <Button
+            key="apply"
+            type="primary"
+            disabled={!importPreview}
+            loading={importLoading}
+            onClick={() => void applyImport()}
+          >
+            Импортировать черновики
+          </Button>,
+        ]}
+        width={720}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Paragraph>
+            Выберите JSON или CSV. Сначала файл будет проверен и показан для предпросмотра;
+            импорт создаёт черновики и не публикует тесты.
+          </Paragraph>
+          <input
+            aria-label="Файл импорта JSON или CSV"
+            type="file"
+            accept=".json,.csv,application/json,text/csv"
+            onChange={(event) => void updateImportFile(event.target.files?.[0])}
+          />
+          {importFile && <Text type="secondary">Файл: {importFile.name}</Text>}
+          {importPreview && (
+            <div className="portal-editor-import-preview">
+              <Alert
+                type="info"
+                showIcon
+                message={`Проверено тестов: ${importPreview.tests.length}; вопросов: ${importPreview.totalQuestions}`}
+                description={`Банк назначения: ${importPreview.testBankId}`}
+              />
+              {importPreview.tests.map((test, index) => (
+                <div className="portal-editor-import-item" key={`${test.title}-${index}`}>
+                  <span>{test.subject} · {test.title}</span>
+                  <Tag color={test.action === 'create_draft' ? 'blue' : 'orange'}>
+                    {test.action === 'create_draft' ? 'Новый черновик' : 'Обновить черновик'}
+                  </Tag>
+                  <Text type="secondary">{test.questionCount} вопр.</Text>
+                </div>
+              ))}
+            </div>
+          )}
+        </Space>
+      </Modal>
+    </main>
+  )
+}

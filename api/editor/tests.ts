@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { recordAuditEvent } from '../../server/auth.js'
+import {
+  getEditorIdentity,
+  saveEditorDraft,
+  type EditorDraftDocument,
+  type EditorTestListItem,
+} from '../../server/editor.js'
+import {
+  getDatabase,
+  getMongoClient,
+} from '../../server/mongodb.js'
+import type { TestDocument, TestVersionDocument } from '../../server/legacy-tests.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  try {
+    const database = await getDatabase()
+    const identity = await getEditorIdentity(database, request, response)
+    if (!identity) return
+
+    if (request.method === 'GET') {
+      const tests = await database
+        .collection<TestDocument>('tests')
+        .find({ testBankId: identity.testBankId })
+        .sort({ subject: 1, title: 1 })
+        .toArray()
+      const testIds = tests.map((test) => test._id)
+      const [drafts, versions] = await Promise.all([
+        database.collection<EditorDraftDocument>('testDrafts').find({
+          _id: { $in: testIds },
+          testBankId: identity.testBankId,
+        }).toArray(),
+        database.collection<TestVersionDocument>('testVersions').find({
+          testId: { $in: tests.map((test) => test._id) },
+          testBankId: identity.testBankId,
+        }, { projection: { _id: 1, testId: 1, version: 1 } }).toArray(),
+      ])
+      const draftById = new Map(drafts.map((draft) => [draft._id, draft]))
+      const versionById = new Map(versions.map((version) => [version._id, version.version]))
+      const items: EditorTestListItem[] = tests.map((test) => {
+        const draft = draftById.get(test._id)
+        const currentVersion = test.activeVersionId
+          ? versionById.get(test.activeVersionId) ?? null
+          : null
+        return {
+          id: test._id,
+          subject: draft?.subject ?? test.subject,
+          title: draft?.title ?? test.title,
+          status: test.status,
+          questionCount: draft?.questions.length ?? test.questionCount,
+          hasDraft: Boolean(draft),
+          version: currentVersion,
+          updatedAt: draft?.updatedAt ?? test.updatedAt ?? test.createdAt ?? new Date(0),
+        }
+      })
+      sendJson(response, 200, { status: 'ok', tests: items })
+      return
+    }
+
+    if (request.method !== 'POST') {
+      response.setHeader('Allow', 'GET, POST')
+      sendJson(response, 405, { status: 'method_not_allowed' })
+      return
+    }
+
+    let body: unknown
+    try {
+      body = await readJsonBody(request)
+    } catch (error) {
+      if (error instanceof HttpInputError) {
+        sendJson(response, error.statusCode, { status: 'invalid_request' })
+        return
+      }
+      throw error
+    }
+    if (
+      !isRecord(body) ||
+      typeof body.subject !== 'string' ||
+      !body.subject.trim() ||
+      body.subject.trim().length > 120 ||
+      typeof body.title !== 'string' ||
+      !body.title.trim() ||
+      body.title.trim().length > 160
+    ) {
+      sendJson(response, 400, { status: 'invalid_test_metadata' })
+      return
+    }
+
+    const testId = randomUUID()
+    const now = new Date()
+    const test: TestDocument = {
+      _id: testId,
+      testBankId: identity.testBankId,
+      subjectId: '',
+      subject: body.subject.trim(),
+      title: body.title.trim(),
+      sourceFile: 'portal-editor',
+      sourceType: 'portal-editor',
+      questionCount: 0,
+      status: 'draft',
+      createdAt: now,
+      updatedAt: now,
+    }
+    const client = await getMongoClient()
+    const session = client.startSession()
+    try {
+      await session.withTransaction(async () => {
+        await saveEditorDraft(
+          database,
+          identity,
+          test,
+          { subject: test.subject, title: test.title, questions: [] },
+          session
+        )
+        await recordAuditEvent(
+          database,
+          request,
+          'editor.test_created',
+          'success',
+          identity,
+          session,
+          { testId, subject: test.subject, title: test.title }
+        )
+      })
+    } finally {
+      await session.endSession()
+    }
+
+    sendJson(response, 201, {
+      status: 'ok',
+      test: { id: testId, subject: test.subject, title: test.title, status: 'draft' },
+    })
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : 'UnknownError'
+    console.error(`Editor tests request failed (${errorName}).`)
+    sendJson(response, 503, { status: 'unavailable' })
+  }
+}

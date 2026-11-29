@@ -533,6 +533,178 @@ body {
   place-items: center;
 }
 
+.portal-editor-page {
+  min-height: 100vh;
+  padding: 16px clamp(12px, 3vw, 28px) 36px;
+  background: #f4f5f7;
+}
+
+.portal-editor-header,
+.portal-editor-layout {
+  width: min(100%, 1440px);
+  margin: 0 auto;
+}
+
+.portal-editor-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.portal-editor-header h2 {
+  margin: 0;
+  text-align: center;
+}
+
+.portal-editor-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.portal-editor-toolbar,
+.portal-editor-test-list,
+.portal-editor-workspace {
+  border-radius: 10px;
+}
+
+.portal-editor-columns {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.portal-editor-test-list,
+.portal-editor-workspace {
+  min-width: 0;
+}
+
+.portal-editor-test-item {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portal-editor-test-item:hover,
+.portal-editor-test-item.is-active {
+  border-color: #1677ff;
+  background: #f0f7ff;
+}
+
+.portal-editor-test-item-title,
+.portal-editor-test-item-subject,
+.portal-editor-test-item-meta {
+  overflow-wrap: anywhere;
+}
+
+.portal-editor-test-item-title {
+  font-weight: 600;
+}
+
+.portal-editor-test-item-subject,
+.portal-editor-test-item-meta {
+  color: #777;
+  font-size: 12px;
+}
+
+.portal-editor-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.portal-editor-title-row h3 {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.portal-editor-metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.portal-editor-metadata label,
+.portal-editor-page .ant-modal-body label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.portal-editor-question {
+  min-width: 0;
+}
+
+.portal-editor-question-type {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 320px);
+  gap: 12px;
+  align-items: center;
+}
+
+.portal-editor-options {
+  display: grid;
+  gap: 8px;
+}
+
+.portal-editor-option-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.portal-editor-answer-choice {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.portal-editor-preview article {
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f0f0;
+  overflow-wrap: anywhere;
+}
+
+.portal-editor-preview ul {
+  display: grid;
+  gap: 6px;
+}
+
+.portal-editor-preview li .ant-tag {
+  margin-inline-start: 8px;
+}
+
+.portal-editor-import-preview {
+  display: grid;
+  gap: 8px;
+  max-height: 42vh;
+  overflow: auto;
+}
+
+.portal-editor-import-item {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 575px) {
   .portal-home {
     padding: 76px 14px 20px !important;
@@ -542,7 +714,11 @@ body {
   .portal-home-actions {
     top: 12px;
     right: 12px;
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    justify-content: flex-end;
     gap: 6px;
+    flex-wrap: wrap;
   }
 
   .portal-home-identity {
@@ -608,6 +784,46 @@ body {
   }
 
   .portal-admin-membership-row > .ant-btn {
+    justify-self: start;
+  }
+
+  .portal-editor-page {
+    padding: 12px 10px 24px;
+  }
+
+  .portal-editor-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .portal-editor-header h2 {
+    font-size: 18px;
+  }
+
+  .portal-editor-header .ant-btn {
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+
+  .portal-editor-columns,
+  .portal-editor-metadata {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-editor-title-row {
+    flex-direction: column;
+  }
+
+  .portal-editor-question-type {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-editor-option-row {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .portal-editor-option-row > .ant-btn {
+    grid-column: 2;
     justify-self: start;
   }
 }

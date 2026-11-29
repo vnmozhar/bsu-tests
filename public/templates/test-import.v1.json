@@ -1,0 +1,40 @@
+{
+  "format": "quiz-portal-tests",
+  "schemaVersion": 1,
+  "tests": [
+    {
+      "subject": "Пример предмета",
+      "title": "Пример теста",
+      "questions": [
+        {
+          "id": 1,
+          "question": "Какой вариант правильный?",
+          "selection": "single",
+          "options": {
+            "A": "Первый вариант",
+            "B": "Второй вариант"
+          },
+          "correct_answer": [
+            "A"
+          ],
+          "explanation": "Пояснение к ответу."
+        },
+        {
+          "id": 2,
+          "question": "Выберите все правильные варианты.",
+          "selection": "multiple",
+          "options": {
+            "A": "Первый вариант",
+            "B": "Второй вариант",
+            "C": "Третий вариант"
+          },
+          "correct_answer": [
+            "A",
+            "C"
+          ],
+          "explanation": "Пояснение может быть пустой строкой."
+        }
+      ]
+    }
+  ]
+}

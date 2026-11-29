@@ -1,6 +1,6 @@
 # SaaS portal architecture notes
 
-Status: auth, protected content APIs, first UI integration, and the legacy test import are implemented; Production connectivity remains pending.
+Status: auth, tenant access management, protected content APIs, the first test editor, and the legacy import are implemented; Production connectivity remains pending.
 
 ## Decisions so far
 
@@ -53,12 +53,14 @@ Represent access to a bank explicitly. Shared test content does not imply shared
 
 - Server-side login, session lookup, logout, audit events, IP-based failed-login limits, multi-tenant memberships, tenant selection, and tenant-scoped API access are implemented.
 - A responsive admin page creates tenants and identities, sets a manually chosen access key, records the recipient, and assigns multiple tenant memberships/roles. Server-side checks enforce role boundaries; plaintext keys are not returned by the API or stored.
+- Editors, tenant admins, and superadmins can create test drafts, edit supported single-/multi-select questions, preview a draft, and explicitly publish immutable versions. Draft edits do not replace the active published version.
+- The editor imports JSON (`quiz-portal-tests`, schema version 1) and CSV after server-side validation and a preview step; imports create/update drafts only. JSON is canonical for future complex question shapes; CSV is limited to the currently supported simple question types. Both formats have downloadable templates.
 - Existing SHA-256 access-key verifiers remain compatible and upgrade to scrypt after successful login. The tenant migration script has a dry-run mode; applying it is a separate, explicit operator action.
 - The responsive login UI, authenticated catalog, on-demand learning answer reveal, server-selected quiz attempts, server-side grading, per-identity attempt history, and attempt audit events are implemented.
 - The browser no longer imports JSON test files. The legacy import completed for test bank `edutests-bsu`; Atlas verification confirmed 28 published tests, 510 questions, and 28 versions.
 - The owner has manually checked the local portal flow and reports that it appears to work. Vercel Production network access to Atlas has not been configured or verified.
 - The current importer supports legacy single-select and multi-select questions. Future question formats need a versioned schema and corresponding server-side display/scoring support before import.
-- Identity editing/revocation, test authoring/publication UI, and Atlas Production network access remain future work. Do not deploy Production as a protected portal until the migration has been reviewed and Vercel-to-Atlas Production connectivity is verified.
+- Identity editing/revocation, additional complex question formats/scoring, and Atlas Production network access remain future work. Do not deploy Production as a protected portal until the migration has been reviewed and Vercel-to-Atlas Production connectivity is verified.
 
 ## Likely data groups
 

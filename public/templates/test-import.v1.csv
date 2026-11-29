@@ -1,0 +1,3 @@
+testBankId,testId,subject,title,questionId,question,selection,options_json,correct_answer_json,explanation
+,,Example subject,Example test,1,Which option is correct?,single,"{""A"":""First option"",""B"":""Second option""}","[""A""]",Explanation for the answer.
+,,Example subject,Example test,2,Select every correct option.,multiple,"{""A"":""First option"",""B"":""Second option"",""C"":""Third option""}","[""A"",""C""]",Explanation for the answer.

@@ -8,6 +8,7 @@ import {
   HistoryOutlined,
   LogoutOutlined,
   SettingOutlined,
+  EditOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
@@ -20,11 +21,13 @@ interface Props {
   tenants: { id: string; name: string }[]
   activeTenantId: string
   canManage: boolean
+  canEdit: boolean
   sources: QuestionSource[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
   onSelectTenant: (tenantId: string) => void
   onSelectAdmin: () => void
+  onSelectEditor: () => void
   onLogout: () => void
 }
 
@@ -34,11 +37,13 @@ export default function HomePage({
   tenants,
   activeTenantId,
   canManage,
+  canEdit,
   sources,
   onSelectLearn,
   onSelectQuiz,
   onSelectTenant,
   onSelectAdmin,
+  onSelectEditor,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -78,6 +83,17 @@ export default function HomePage({
               aria-label="Управление доступом"
               icon={<SettingOutlined />}
               onClick={onSelectAdmin}
+              className="portal-home-action"
+            />
+          </Tooltip>
+        )}
+        {canEdit && (
+          <Tooltip title="Редактор тестов" placement="left">
+            <Button
+              shape="circle"
+              aria-label="Редактор тестов"
+              icon={<EditOutlined />}
+              onClick={onSelectEditor}
               className="portal-home-action"
             />
           </Tooltip>

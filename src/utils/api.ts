@@ -50,7 +50,9 @@ export async function apiRequest<T extends { status: string }>(
     ) {
       window.dispatchEvent(new Event('portal:session-expired'))
     }
-    throw new ApiError('Запрос не выполнен.', response.status, body.status)
+    const errorMessage =
+      typeof body.message === 'string' ? body.message : 'Запрос не выполнен.'
+    throw new ApiError(errorMessage, response.status, body.status)
   }
 
   return body as T

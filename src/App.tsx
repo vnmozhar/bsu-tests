@@ -7,6 +7,7 @@ import SetupPage from './pages/SetupPage'
 import QuizPage from './pages/QuizPage'
 import ResultsPage from './pages/ResultsPage'
 import AdminPage from './pages/AdminPage'
+import TestEditorPage from './pages/TestEditorPage'
 import TenantSelectPage from './pages/TenantSelectPage'
 import type {
   AnswerReview,
@@ -17,7 +18,7 @@ import type {
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
 
-type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin'
+type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor'
 
 type TenantRole = 'learner' | 'editor' | 'admin'
 
@@ -305,6 +306,17 @@ export default function App() {
         onBack={() => setView('home')}
       />
     )
+  } else if (
+    view === 'editor' &&
+    identity.activeTenantId &&
+    (identity.systemRole === 'superadmin' ||
+      identity.memberships.some(
+        (membership) =>
+          membership.tenantId === identity.activeTenantId &&
+          (membership.role === 'admin' || membership.role === 'editor')
+      ))
+  ) {
+    content = <TestEditorPage onBack={() => setView('home')} />
   } else if (!identity.activeTenantId) {
     content = (
       <TenantSelectPage
@@ -314,9 +326,18 @@ export default function App() {
           identity.systemRole === 'superadmin' ||
           identity.memberships.some((membership) => membership.role === 'admin')
         }
+        canEdit={
+          identity.systemRole === 'superadmin' ||
+          identity.memberships.some(
+            (membership) =>
+              membership.tenantId === identity.activeTenantId &&
+              (membership.role === 'admin' || membership.role === 'editor')
+          )
+        }
         loading={tenantSwitching}
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
         onOpenAdmin={() => setView('admin')}
+        onOpenEditor={() => setView('editor')}
         onLogout={() => void handleLogout()}
       />
     )
@@ -342,11 +363,20 @@ export default function App() {
           identity.systemRole === 'superadmin' ||
           identity.memberships.some((membership) => membership.role === 'admin')
         }
+        canEdit={
+          identity.systemRole === 'superadmin' ||
+          identity.memberships.some(
+            (membership) =>
+              membership.tenantId === identity.activeTenantId &&
+              (membership.role === 'admin' || membership.role === 'editor')
+          )
+        }
         sources={sources}
         onSelectLearn={() => setView('learn')}
         onSelectQuiz={() => setView('setup')}
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
         onSelectAdmin={() => setView('admin')}
+        onSelectEditor={() => setView('editor')}
         onLogout={() => void handleLogout()}
       />
     )

@@ -18,8 +18,15 @@ export interface TestDocument {
   subject: string
   title: string
   sourceFile: string
-  sourceType: 'legacy-json'
+  sourceType: 'legacy-json' | 'portal-editor'
   questionCount: number
+  activeVersionId?: string
+  status: 'draft' | 'published'
+  createdAt?: Date
+  updatedAt?: Date
+}
+
+export interface PublishedTestDocument extends TestDocument {
   activeVersionId: string
   status: 'published'
 }
@@ -100,10 +107,10 @@ export function reviewAnswer(
 export async function getPublishedTests(
   database: Db,
   testBankId: string
-): Promise<TestDocument[]> {
+): Promise<PublishedTestDocument[]> {
   return database
-    .collection<TestDocument>('tests')
-    .find({ testBankId, status: 'published', sourceType: 'legacy-json' })
+    .collection<PublishedTestDocument>('tests')
+    .find({ testBankId, status: 'published', activeVersionId: { $type: 'string' } })
     .sort({ subject: 1, title: 1 })
     .toArray()
 }

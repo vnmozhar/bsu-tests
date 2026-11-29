@@ -12,7 +12,8 @@
     "check:auth": "node scripts/check-auth-flow.mjs",
     "import:legacy-tests": "node scripts/import-legacy-tests.mjs",
     "create:identity": "node scripts/create-access-identity.mjs",
-    "migrate:tenants": "node scripts/migrate-tenants.mjs"
+    "migrate:tenants": "node scripts/migrate-tenants.mjs",
+    "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",

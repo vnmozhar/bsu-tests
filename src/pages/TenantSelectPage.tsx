@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Card, Select, Space, Typography } from 'antd'
-import { ApartmentOutlined, BookOutlined, SettingOutlined } from '@ant-design/icons'
+import {
+  ApartmentOutlined,
+  BookOutlined,
+  EditOutlined,
+  SettingOutlined,
+} from '@ant-design/icons'
 
 const { Paragraph, Text, Title } = Typography
 
@@ -13,9 +18,11 @@ interface Props {
   identifier: string
   tenants: TenantOption[]
   canManage: boolean
+  canEdit: boolean
   loading: boolean
   onSelectTenant: (tenantId: string) => void
   onOpenAdmin: () => void
+  onOpenEditor: () => void
   onLogout: () => void
 }
 
@@ -23,9 +30,11 @@ export default function TenantSelectPage({
   identifier,
   tenants,
   canManage,
+  canEdit,
   loading,
   onSelectTenant,
   onOpenAdmin,
+  onOpenEditor,
   onLogout,
 }: Props) {
   const [selectedTenantId, setSelectedTenantId] = useState(tenants[0]?.id)
@@ -77,6 +86,11 @@ export default function TenantSelectPage({
             {canManage && (
               <Button icon={<SettingOutlined />} onClick={onOpenAdmin}>
                 Управление доступом
+              </Button>
+            )}
+            {canEdit && (
+              <Button icon={<EditOutlined />} onClick={onOpenEditor}>
+                Редактор тестов
               </Button>
             )}
             <Button onClick={onLogout}>Выйти</Button>
