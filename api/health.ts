@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb.js'
+import { getDatabase, getDatabaseErrorSummary } from '../server/mongodb.js'
 
 export default async function handler(
   request: IncomingMessage,
@@ -31,8 +31,7 @@ export default async function handler(
         `MongoDB health check failed: missing ${missingVariables.join(', ')}.`
       )
     } else {
-      const errorName = error instanceof Error ? error.name : 'UnknownError'
-      console.error(`MongoDB health check failed (${errorName}).`)
+      console.error(`MongoDB health check failed (${getDatabaseErrorSummary(error)}).`)
     }
 
     response.statusCode = 503

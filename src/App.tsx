@@ -6,6 +6,8 @@ import LoginPage from './pages/LoginPage'
 import SetupPage from './pages/SetupPage'
 import QuizPage from './pages/QuizPage'
 import ResultsPage from './pages/ResultsPage'
+import AdminPage from './pages/AdminPage'
+import TenantSelectPage from './pages/TenantSelectPage'
 import type {
   AnswerReview,
   FeedbackMode,
@@ -15,16 +17,31 @@ import type {
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
 
-type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results'
+type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin'
+
+type TenantRole = 'learner' | 'editor' | 'admin'
+
+interface TenantMembership {
+  tenantId: string
+  role: TenantRole
+}
+
+interface Tenant {
+  id: string
+  name: string
+}
 
 interface Identity {
   identifier: string
-  role: 'learner' | 'admin'
+  systemRole: 'superadmin' | null
+  memberships: TenantMembership[]
+  activeTenantId: string | null
 }
 
 interface IdentityResponse {
   status: string
   identity: Identity
+  tenants: Tenant[]
 }
 
 interface CatalogResponse {
@@ -65,6 +82,7 @@ function getCatalogError(error: unknown): string {
 export default function App() {
   const [view, setView] = useState<View>('home')
   const [identity, setIdentity] = useState<Identity | null>(null)
+  const [tenants, setTenants] = useState<Tenant[]>([])
   const [authChecked, setAuthChecked] = useState(false)
   const [authError, setAuthError] = useState('')
   const [sources, setSources] = useState<QuestionSource[]>([])
@@ -74,6 +92,7 @@ export default function App() {
   const [feedbackMode, setFeedbackMode] = useState<FeedbackMode>('end')
   const [secondsPerQuestion, setSecondsPerQuestion] = useState(30)
   const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [tenantSwitching, setTenantSwitching] = useState(false)
   const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
 
@@ -81,7 +100,10 @@ export default function App() {
     let active = true
     apiRequest<IdentityResponse>('/api/auth/session')
       .then((response) => {
-        if (active) setIdentity(response.identity)
+        if (active) {
+          setIdentity(response.identity)
+          setTenants(response.tenants)
+        }
       })
       .catch((error: unknown) => {
         if (!active) return
@@ -110,7 +132,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!identity) {
+    if (!identity || !identity.activeTenantId) {
       setSources([])
       setCatalogLoading(false)
       return
@@ -146,7 +168,30 @@ export default function App() {
       body: JSON.stringify({ identifier, accessKey }),
     })
     setAuthError('')
+    setTenants(response.tenants)
     setIdentity(response.identity)
+    setView('home')
+  }
+
+  const handleSelectTenant = async (tenantId: string) => {
+    setTenantSwitching(true)
+    try {
+      const response = await apiRequest<{
+        status: string
+        activeTenantId: string
+      }>('/api/auth/tenant', {
+        method: 'POST',
+        body: JSON.stringify({ tenantId }),
+      })
+      setIdentity((current) =>
+        current ? { ...current, activeTenantId: response.activeTenantId } : current
+      )
+      setView('home')
+    } catch {
+      message.error('Не удалось переключить тенант. Проверьте соединение и повторите попытку.')
+    } finally {
+      setTenantSwitching(false)
+    }
   }
 
   const handleLogout = async () => {
@@ -160,6 +205,7 @@ export default function App() {
       await apiRequest<AttemptActionResponse>('/api/auth/logout', { method: 'POST' })
       setAttemptId(null)
       setIdentity(null)
+      setTenants([])
       setView('home')
     } catch {
       message.error('Не удалось завершить сеанс. Проверьте соединение и повторите попытку.')
@@ -248,6 +294,32 @@ export default function App() {
     content = <div className="portal-loading"><Spin size="large" /></div>
   } else if (!identity) {
     content = <LoginPage onLogin={handleLogin} initialError={authError} />
+  } else if (
+    view === 'admin' &&
+    (identity.systemRole === 'superadmin' ||
+      identity.memberships.some((membership) => membership.role === 'admin'))
+  ) {
+    content = (
+      <AdminPage
+        isSuperadmin={identity.systemRole === 'superadmin'}
+        onBack={() => setView('home')}
+      />
+    )
+  } else if (!identity.activeTenantId) {
+    content = (
+      <TenantSelectPage
+        identifier={identity.identifier}
+        tenants={tenants}
+        canManage={
+          identity.systemRole === 'superadmin' ||
+          identity.memberships.some((membership) => membership.role === 'admin')
+        }
+        loading={tenantSwitching}
+        onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
+        onOpenAdmin={() => setView('admin')}
+        onLogout={() => void handleLogout()}
+      />
+    )
   } else if (catalogLoading) {
     content = <div className="portal-loading"><Spin size="large" /></div>
   } else if (catalogError) {
@@ -264,9 +336,17 @@ export default function App() {
       <HomePage
         questionCount={total}
         identifier={identity.identifier}
+        tenants={tenants}
+        activeTenantId={identity.activeTenantId}
+        canManage={
+          identity.systemRole === 'superadmin' ||
+          identity.memberships.some((membership) => membership.role === 'admin')
+        }
         sources={sources}
         onSelectLearn={() => setView('learn')}
         onSelectQuiz={() => setView('setup')}
+        onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
+        onSelectAdmin={() => setView('admin')}
         onLogout={() => void handleLogout()}
       />
     )

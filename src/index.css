@@ -379,6 +379,160 @@ body {
   text-align: center;
 }
 
+.portal-home-tenant-select {
+  width: min(180px, 32vw);
+  text-align: left;
+}
+
+.portal-home-tenant-select .ant-select-selector {
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #fff !important;
+}
+
+.portal-home-tenant-select .ant-select-arrow {
+  color: #fff;
+}
+
+.portal-tenant-picker {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 5vw, 40px);
+  background: linear-gradient(135deg, #1a237e 0%, #1565c0 52%, #0277bd 100%);
+}
+
+.portal-tenant-picker-card {
+  width: min(100%, 520px);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+}
+
+.portal-tenant-picker-card .ant-card-body {
+  padding: clamp(24px, 6vw, 40px);
+}
+
+.portal-tenant-picker-heading {
+  text-align: center;
+}
+
+.portal-tenant-picker-heading h2 {
+  margin: 12px 0 4px;
+}
+
+.portal-tenant-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.portal-admin-page {
+  min-height: 100vh;
+  background: #f4f5f7;
+  padding: 16px clamp(12px, 3vw, 28px) 36px;
+}
+
+.portal-admin-header {
+  width: min(100%, 1080px);
+  margin: 0 auto 20px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.portal-admin-content {
+  width: min(100%, 1080px);
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+}
+
+.portal-admin-title h2 {
+  margin: 4px 0 8px;
+}
+
+.portal-admin-title p {
+  margin-bottom: 0;
+}
+
+.portal-admin-card {
+  border-radius: 10px;
+}
+
+.portal-admin-form {
+  max-width: 860px;
+}
+
+.portal-admin-field {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.portal-admin-field-wide {
+  flex-basis: 100%;
+}
+
+.portal-admin-memberships {
+  width: 100%;
+  margin-bottom: 18px;
+}
+
+.portal-admin-membership-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.portal-admin-membership-row .ant-form-item {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.portal-admin-identity-list {
+  display: grid;
+  gap: 10px;
+}
+
+.portal-admin-identity {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.portal-admin-identity-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.portal-admin-identity-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0 6px;
+}
+
+.portal-admin-identity-roles .ant-tag {
+  white-space: normal;
+}
+
+.portal-admin-created {
+  font-size: 12px;
+}
+
+.portal-admin-loading {
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+}
+
 @media (max-width: 575px) {
   .portal-home {
     padding: 76px 14px 20px !important;
@@ -392,8 +546,12 @@ body {
   }
 
   .portal-home-identity {
-    max-width: 34vw;
+    max-width: 24vw;
     font-size: 12px;
+  }
+
+  .portal-home-tenant-select {
+    width: min(126px, 34vw);
   }
 
   .portal-home-action {
@@ -439,5 +597,17 @@ body {
 
   .portal-quiz-controls .ant-btn:last-child {
     margin-left: auto;
+  }
+
+  .portal-admin-header .ant-btn {
+    min-height: 40px;
+  }
+
+  .portal-admin-membership-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-admin-membership-row > .ant-btn {
+    justify-self: start;
   }
 }

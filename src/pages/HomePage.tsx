@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Typography, Space, Row, Col, Button, Tooltip } from 'antd'
+import { Card, Typography, Space, Row, Col, Button, Tooltip, Select } from 'antd'
 import {
   ReadOutlined,
   TrophyOutlined,
@@ -7,6 +7,7 @@ import {
   RightOutlined,
   HistoryOutlined,
   LogoutOutlined,
+  SettingOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
@@ -16,18 +17,28 @@ const { Title, Text, Paragraph } = Typography
 interface Props {
   questionCount: number
   identifier: string
+  tenants: { id: string; name: string }[]
+  activeTenantId: string
+  canManage: boolean
   sources: QuestionSource[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
+  onSelectTenant: (tenantId: string) => void
+  onSelectAdmin: () => void
   onLogout: () => void
 }
 
 export default function HomePage({
   questionCount,
   identifier,
+  tenants,
+  activeTenantId,
+  canManage,
   sources,
   onSelectLearn,
   onSelectQuiz,
+  onSelectTenant,
+  onSelectAdmin,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -47,7 +58,30 @@ export default function HomePage({
       }}
     >
       <div className="portal-home-actions">
+        {tenants.length > 1 && (
+          <Select
+            aria-label="Активный тенант"
+            className="portal-home-tenant-select"
+            value={activeTenantId}
+            onChange={onSelectTenant}
+            options={tenants.map((tenant) => ({
+              value: tenant.id,
+              label: tenant.name,
+            }))}
+          />
+        )}
         <Text className="portal-home-identity">{identifier}</Text>
+        {canManage && (
+          <Tooltip title="Управление доступом" placement="left">
+            <Button
+              shape="circle"
+              aria-label="Управление доступом"
+              icon={<SettingOutlined />}
+              onClick={onSelectAdmin}
+              className="portal-home-action"
+            />
+          </Tooltip>
+        )}
         <Tooltip title="История попыток" placement="left">
           <Button
             shape="circle"

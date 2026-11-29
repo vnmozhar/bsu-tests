@@ -18,8 +18,9 @@ Status: auth, protected content APIs, first UI integration, and the legacy test 
 ## Tenant and access terminology
 
 - A **tenant** is the logical customer/workspace and the security-isolation boundary.
-- An **access identity** is a credential that authenticates with its own identifier and key, and belongs to a tenant.
-- One access identity opens one test bank. Several access identities can open the same bank.
+- An **access identity** is a credential that authenticates with its own identifier and personal access key, and may have memberships in multiple tenants.
+- Each tenant is linked to a test bank. Several tenants may share a bank, and several access identities may have access to one tenant.
+- Tenant roles are `learner`, `editor`, and `admin`; `superadmin` is a global system role.
 - A **test bank** is a collection of tests. It is a content concept and is not identical to a tenant; the same bank may be shared with multiple tenants.
 
 Represent access to a bank explicitly. Shared test content does not imply shared attempts: attempts and audit records remain scoped to the tenant and access identity that created them unless cross-tenant reporting is explicitly required.
@@ -44,17 +45,20 @@ Represent access to a bank explicitly. Shared test content does not imply shared
 - Never include plaintext access keys in audit events.
 - Record event type, UTC timestamp, tenant ID, access identity ID when known, outcome, and request ID. Include the IP address; do not collect user-agent data initially.
 - Audit successful and failed logins, denied access, attempt start/submission, and access-key creation, rotation, or revocation.
-- Initially create, rotate, and revoke access credentials with a local CLI tool; do not build a portal admin panel in the first phase.
-- The local credential generator creates a 256-bit random access key, stores only its SHA-256 hash, and displays the plaintext key once.
+- Superadmins can create tenants and assign any tenant role; tenant admins can create learner/editor identities only for tenants they administer.
+- The admin page allows a superadmin or tenant admin to set an access key manually and record the person it was issued to. The database stores a salted scrypt verifier, never the plaintext key.
+- The local CLI remains an optional fallback and generates a random key; its stored verifier uses the same scrypt format.
 
 ## Current implementation boundary
 
-- Server-side login, session lookup, logout, audit events, IP-based failed-login limits, and local identity creation are implemented. The owner created the first identity and confirmed the local `login/session/logout` check.
+- Server-side login, session lookup, logout, audit events, IP-based failed-login limits, multi-tenant memberships, tenant selection, and tenant-scoped API access are implemented.
+- A responsive admin page creates tenants and identities, sets a manually chosen access key, records the recipient, and assigns multiple tenant memberships/roles. Server-side checks enforce role boundaries; plaintext keys are not returned by the API or stored.
+- Existing SHA-256 access-key verifiers remain compatible and upgrade to scrypt after successful login. The tenant migration script has a dry-run mode; applying it is a separate, explicit operator action.
 - The responsive login UI, authenticated catalog, on-demand learning answer reveal, server-selected quiz attempts, server-side grading, per-identity attempt history, and attempt audit events are implemented.
 - The browser no longer imports JSON test files. The legacy import completed for test bank `edutests-bsu`; Atlas verification confirmed 28 published tests, 510 questions, and 28 versions.
 - The owner has manually checked the local portal flow and reports that it appears to work. Vercel Production network access to Atlas has not been configured or verified.
 - The current importer supports legacy single-select and multi-select questions. Future question formats need a versioned schema and corresponding server-side display/scoring support before import.
-- Key rotation/revocation commands, admin CRUD/publication UI, and Atlas Production network access remain future work. Do not deploy Production as a protected portal until Vercel-to-Atlas Production connectivity is verified.
+- Identity editing/revocation, test authoring/publication UI, and Atlas Production network access remain future work. Do not deploy Production as a protected portal until the migration has been reviewed and Vercel-to-Atlas Production connectivity is verified.
 
 ## Likely data groups
 

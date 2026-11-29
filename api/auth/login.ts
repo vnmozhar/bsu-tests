@@ -5,16 +5,20 @@ import {
   deleteSession,
   ensureAuthIndexes,
   getClientIp,
+  getAvailableTenants,
   getLoginRateLimitExpiry,
+  hashAccessKey,
+  isLegacyAccessKeyHash,
   isValidIdentifier,
   normalizeIdentifier,
+  normalizeAccessIdentity,
   recordAuthEvent,
   recordFailedLogin,
   serializeSessionCookie,
   verifyAccessKey,
   type AccessIdentity,
 } from '../../server/auth.js'
-import { getDatabase } from '../../server/mongodb.js'
+import { getDatabase, getDatabaseErrorSummary } from '../../server/mongodb.js'
 import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,8 +35,7 @@ function logDatabaseError(error: unknown): void {
     return
   }
 
-  const errorName = error instanceof Error ? error.name : 'UnknownError'
-  console.error(`Login request failed (${errorName}).`)
+  console.error(`Login request failed (${getDatabaseErrorSummary(error)}).`)
 }
 
 export default async function handler(
@@ -94,7 +97,7 @@ export default async function handler(
           .collection<AccessIdentity>('accessIdentities')
           .findOne({ identifier })
       : null
-    const validKey = verifyAccessKey(identity?.accessKeyHash, accessKey)
+    const validKey = await verifyAccessKey(identity?.accessKeyHash, accessKey)
 
     if (!identity || identity.status !== 'active' || !validKey) {
       await recordFailedLogin(database, rateLimitKey, now)
@@ -103,11 +106,30 @@ export default async function handler(
       return
     }
 
-    const session = await createSession(database, identity)
+    const normalizedIdentity = normalizeAccessIdentity(identity)
+    if (isLegacyAccessKeyHash(identity.accessKeyHash)) {
+      const accessKeyHash = await hashAccessKey(accessKey)
+      await database
+        .collection<AccessIdentity>('accessIdentities')
+        .updateOne(
+          { _id: identity._id, accessKeyHash: identity.accessKeyHash },
+          { $set: { accessKeyHash } }
+        )
+    }
+
+    const tenants = await getAvailableTenants(database, normalizedIdentity)
+    const activeTenantId = tenants.length === 1 ? tenants[0]._id : null
+    const session = await createSession(database, normalizedIdentity, activeTenantId)
     await clearLoginRateLimit(database, rateLimitKey)
 
     try {
-      await recordAuthEvent(database, request, 'login', 'success', identity)
+      await recordAuthEvent(
+        database,
+        request,
+        'login',
+        'success',
+        { ...normalizedIdentity, activeTenantId }
+      )
     } catch (error) {
       await deleteSession(database, session.sessionId)
       throw error
@@ -118,8 +140,11 @@ export default async function handler(
       status: 'ok',
       identity: {
         identifier: identity.identifier,
-        role: identity.role,
+        systemRole: normalizedIdentity.systemRole ?? null,
+        memberships: normalizedIdentity.memberships,
+        activeTenantId,
       },
+      tenants: tenants.map(({ _id, name }) => ({ id: _id, name })),
     })
   } catch (error) {
     logDatabaseError(error)

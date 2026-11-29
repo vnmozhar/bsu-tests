@@ -11,7 +11,8 @@
     "check:atlas": "node scripts/check-atlas.mjs",
     "check:auth": "node scripts/check-auth-flow.mjs",
     "import:legacy-tests": "node scripts/import-legacy-tests.mjs",
-    "create:identity": "node scripts/create-access-identity.mjs"
+    "create:identity": "node scripts/create-access-identity.mjs",
+    "migrate:tenants": "node scripts/migrate-tenants.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
