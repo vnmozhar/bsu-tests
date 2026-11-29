@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase, getMongoClient } from '../../server/mongodb'
-import { recordAuditEvent } from '../../server/auth'
+import { getDatabase, getMongoClient } from '../../server/mongodb.js'
+import { recordAuditEvent } from '../../server/auth.js'
 import {
   ensureAttemptIndexes,
   type AttemptDocument,
-} from '../../server/attempts'
-import { getRequestIdentity } from '../../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+} from '../../server/attempts.js'
+import { getRequestIdentity } from '../../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

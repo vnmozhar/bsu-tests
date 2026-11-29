@@ -13,9 +13,9 @@ import {
   serializeSessionCookie,
   verifyAccessKey,
   type AccessIdentity,
-} from '../../server/auth'
-import { getDatabase } from '../../server/mongodb'
-import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+} from '../../server/auth.js'
+import { getDatabase } from '../../server/mongodb.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

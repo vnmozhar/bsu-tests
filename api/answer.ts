@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb'
-import { reviewAnswer, type TestVersionDocument } from '../server/legacy-tests'
-import { type AttemptDocument } from '../server/attempts'
+import { getDatabase } from '../server/mongodb.js'
+import { reviewAnswer, type TestVersionDocument } from '../server/legacy-tests.js'
+import { type AttemptDocument } from '../server/attempts.js'
 import {
   ensureLearningIndexes,
   type LearningSessionDocument,
-} from '../server/learning'
-import { getRequestIdentity } from '../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../server/http'
+} from '../server/learning.js'
+import { getRequestIdentity } from '../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

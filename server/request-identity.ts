@@ -5,8 +5,8 @@ import {
   getAuthenticatedIdentity,
   getSessionToken,
   type AccessIdentity,
-} from './auth'
-import { sendJson } from './http'
+} from './auth.js'
+import { sendJson } from './http.js'
 
 export async function getRequestIdentity(
   database: Db,

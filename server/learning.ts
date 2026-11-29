@@ -1,5 +1,5 @@
 import type { ObjectId, Db } from 'mongodb'
-import type { QuestionReference } from './legacy-tests'
+import type { QuestionReference } from './legacy-tests.js'
 
 export interface LearningSessionDocument {
   _id: string

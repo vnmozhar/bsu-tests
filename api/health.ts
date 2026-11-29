@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb'
+import { getDatabase } from '../server/mongodb.js'
 
 export default async function handler(
   request: IncomingMessage,
