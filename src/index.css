@@ -713,8 +713,7 @@ body {
 
 .portal-editor-subject-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -722,6 +721,10 @@ body {
   min-width: 0;
   display: grid;
   gap: 6px;
+}
+
+.portal-editor-subject-controls .ant-segmented {
+  width: 100%;
 }
 
 .portal-editor-loading {
@@ -836,9 +839,21 @@ body {
 
 .portal-editor-test-item-subject,
 .portal-editor-test-item-owner,
-.portal-editor-test-item-meta {
+.portal-editor-test-item-meta,
+.portal-editor-test-item-updated {
   color: #777;
   font-size: 12px;
+}
+
+.portal-editor-test-item-updated {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.portal-editor-test-item-updated > .anticon {
+  flex: 0 0 auto;
+  margin-top: 3px;
 }
 
 .portal-editor-title-row {

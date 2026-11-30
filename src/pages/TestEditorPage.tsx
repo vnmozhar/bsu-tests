@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   Radio,
+  Segmented,
   Select,
   Space,
   Spin,
@@ -18,6 +19,7 @@ import {
 } from 'antd'
 import {
   ArrowLeftOutlined,
+  ClockCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -38,6 +40,7 @@ const { TextArea } = Input
 type Selection = 'single' | 'multiple'
 type ImportFormat = 'json' | 'csv'
 type TestStatus = 'draft' | 'published' | 'archived'
+type TestListMode = 'active' | 'archived'
 
 interface EditorQuestion {
   id: number
@@ -46,6 +49,21 @@ interface EditorQuestion {
   options: Record<string, string>
   correct_answer: string[]
   explanation: string
+}
+
+function formatUpdatedAt(value: string): string {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const formatted = new Intl.DateTimeFormat('ru-RU', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+    timeZoneName: 'longOffset',
+  }).format(new Date(value))
+  return `${formatted.replace('GMT', 'UTC')} (${timeZone})`
 }
 
 interface EditorTestSummary {
@@ -325,7 +343,8 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [tests, setTests] = useState<EditorTestSummary[]>([])
   const [subjects, setSubjects] = useState<string[]>([])
   const [selectedSubject, setSelectedSubject] = useState<string>()
-  const [showArchived, setShowArchived] = useState(false)
+  const [testListMode, setTestListMode] = useState<TestListMode>('active')
+  const [testCounts, setTestCounts] = useState({ active: 0, archived: 0 })
   const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
   const [loading, setLoading] = useState(true)
   const [openingTestId, setOpeningTestId] = useState<string | null>(null)
@@ -378,10 +397,11 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
 
   const loadTests = async (
     subject = selectedSubject,
-    includeArchived = showArchived
+    status = testListMode
   ) => {
     if (!subject) {
       setTests([])
+      setTestCounts({ active: 0, archived: 0 })
       setLoading(false)
       return
     }
@@ -391,12 +411,17 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     try {
       const params = new URLSearchParams({
         subject,
-        includeArchived: String(includeArchived),
+        status,
       })
-      const response = await apiRequest<{ status: string; tests: EditorTestSummary[] }>(
+      const response = await apiRequest<{
+        status: string
+        tests: EditorTestSummary[]
+        counts: { active: number; archived: number }
+      }>(
         `/api/editor/tests?${params.toString()}`
       )
       setTests(response.tests)
+      setTestCounts(response.counts)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -407,7 +432,12 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const selectSubject = (subject: string) => {
     setSelectedSubject(subject)
     setActiveTest(null)
-    void loadTests(subject, showArchived)
+    void loadTests(subject, testListMode)
+  }
+
+  const selectTestListMode = (mode: TestListMode) => {
+    setTestListMode(mode)
+    void loadTests(selectedSubject, mode)
   }
 
   const openTest = async (testId: string) => {
@@ -440,8 +470,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       setNewSubject('')
       setNewTitle('')
       setSelectedSubject(newSubject.trim())
+      setTestListMode('active')
       await loadSubjects()
-      await loadTests(newSubject.trim(), showArchived)
+      await loadTests(newSubject.trim(), 'active')
       await openTest(response.test.id)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -494,7 +525,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
             ? `Тест «${test.title}» восстановлен.`
             : `Тест «${test.title}» удалён.`
       )
-      await loadTests(selectedSubject, showArchived)
+      const nextMode = action === 'restore' ? 'active' : testListMode
+      if (action === 'restore') setTestListMode('active')
+      await loadTests(selectedSubject, nextMode)
       if (action === 'restore' || action === 'delete') await loadSubjects()
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -596,7 +629,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       setNotice('Черновик сохранён. Опубликованная версия теста пока не изменена.')
       setSelectedSubject(test.subject)
       await loadSubjects()
-      await loadTests(test.subject, showArchived)
+      await loadTests(test.subject, testListMode)
       return true
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -621,7 +654,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         body: JSON.stringify({ testId: activeTest.id }),
       })
       setNotice(`Опубликована версия ${response.version.version}.`)
-      await loadTests(activeTest.subject, showArchived)
+      await loadTests(activeTest.subject, testListMode)
       await openTest(activeTest.id)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -694,7 +727,8 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       setImportFile(null)
       setImportPreview(null)
       await loadSubjects()
-      await loadTests(selectedSubject, showArchived)
+      setTestListMode('active')
+      await loadTests(selectedSubject, 'active')
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -810,7 +844,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               <Button
                 loading={loading}
                 disabled={isBusy && !loading}
-                onClick={() => void loadTests(selectedSubject, showArchived)}
+                onClick={() => void loadTests(selectedSubject, testListMode)}
               >
                 Обновить
               </Button>
@@ -822,23 +856,26 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                   <Text strong>Предмет</Text>
                   <Select
                     aria-label="Выбрать предмет для редактирования"
-                    placeholder="Сначала выберите предмет"
+                    placeholder="Выберите предмет"
                     value={selectedSubject}
                     disabled={loading || subjects.length === 0 || isBusy}
+                    showSearch
+                    optionFilterProp="label"
                     options={subjects.map((subject) => ({ value: subject, label: subject }))}
                     onChange={selectSubject}
                   />
                 </label>
-                <Checkbox
-                  checked={showArchived}
+                <Segmented<TestListMode>
+                  aria-label="Режим списка тестов"
+                  block
+                  value={testListMode}
                   disabled={!selectedSubject || loading || isBusy}
-                  onChange={(event) => {
-                    setShowArchived(event.target.checked)
-                    void loadTests(selectedSubject, event.target.checked)
-                  }}
-                >
-                  Показать архивные
-                </Checkbox>
+                  options={[
+                    { label: `Активные · ${testCounts.active}`, value: 'active' },
+                    { label: `Архив · ${testCounts.archived}`, value: 'archived' },
+                  ]}
+                  onChange={selectTestListMode}
+                />
               </div>
 
               {loading ? (
@@ -851,9 +888,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                 <Empty description="Выберите предмет, чтобы загрузить его тесты." />
               ) : tests.length === 0 ? (
                 <Empty
-                  description={showArchived
-                    ? 'В этом предмете пока нет тестов.'
-                    : 'Активных тестов нет. Архивные можно показать переключателем выше.'}
+                  description={testListMode === 'archived'
+                    ? 'В архиве этого предмета пока нет тестов.'
+                    : 'В этом предмете пока нет активных тестов.'}
                 />
               ) : (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -886,6 +923,10 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                           {test.hasDraft ? ' · есть изменения' : ''}
                           {' · '}{test.questionCount} вопр.
                           {test.hasAttempts ? ' · есть попытки' : ''}
+                        </span>
+                        <span className="portal-editor-test-item-updated">
+                          <ClockCircleOutlined aria-hidden="true" />
+                          <span>Последнее изменение: {formatUpdatedAt(test.updatedAt)}</span>
                         </span>
                       </button>
                       <div className="portal-editor-test-actions">

@@ -65,7 +65,11 @@ export default async function handler(
         return
       }
       await ensureAttemptIndexes(database)
-      const includeArchived = url.searchParams.get('includeArchived') === 'true'
+      const requestedStatus = url.searchParams.get('status') ?? 'active'
+      if (requestedStatus !== 'active' && requestedStatus !== 'archived') {
+        sendJson(response, 400, { status: 'invalid_test_status' })
+        return
+      }
       const draftsForSubject = await database.collection<EditorDraftDocument>('testDrafts').find({
         ...filter,
         subject,
@@ -78,7 +82,6 @@ export default async function handler(
             { subject },
             { _id: { $in: draftsForSubject.map((draft) => draft._id) } },
           ],
-          ...(!includeArchived ? { status: { $ne: 'archived' } } : {}),
         })
         .sort({ subject: 1, title: 1 })
         .toArray()
@@ -90,8 +93,17 @@ export default async function handler(
       const candidateDraftById = new Map(
         candidateDrafts.map((draft) => [draft._id, draft])
       )
-      const tests = candidateTests.filter(
+      const testsForSubject = candidateTests.filter(
         (test) => (candidateDraftById.get(test._id)?.subject ?? test.subject) === subject
+      )
+      const counts = {
+        active: testsForSubject.filter((test) => test.status !== 'archived').length,
+        archived: testsForSubject.filter((test) => test.status === 'archived').length,
+      }
+      const tests = testsForSubject.filter((test) =>
+        requestedStatus === 'archived'
+          ? test.status === 'archived'
+          : test.status !== 'archived'
       )
       const testIds = tests.map((test) => test._id)
       const [versions, attemptedTestIds] = await Promise.all([
@@ -134,7 +146,7 @@ export default async function handler(
           updatedAt: draft?.updatedAt ?? test.updatedAt ?? test.createdAt ?? new Date(0),
         }
       })
-      sendJson(response, 200, { status: 'ok', tests: items })
+      sendJson(response, 200, { status: 'ok', tests: items, counts })
       return
     }
 
