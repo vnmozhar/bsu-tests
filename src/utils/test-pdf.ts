@@ -2,7 +2,11 @@ import * as pdfMake from 'pdfmake/build/pdfmake'
 import vfsFonts from 'pdfmake/build/vfs_fonts'
 import type { Content, CustomTableLayout } from 'pdfmake'
 import type { TableCell, TDocumentDefinitions } from 'pdfmake/interfaces'
-import type { PrintQuestion, PrintVariant } from './test-variants'
+import type {
+  PrintQuestion,
+  PrintVariant,
+  QuestionSelectionMode,
+} from './test-variants'
 
 const PAGE_BODY_HEIGHT = 440
 
@@ -162,6 +166,7 @@ function makeDocument(
       keyHeading: { fontSize: 12, bold: true },
       keyEntry: { fontSize: 7.5, lineHeight: 1, margin: [2, 2, 2, 2] },
       sectionHeading: { fontSize: 13, bold: true, margin: [0, 10, 0, 6] },
+      statGroupHeading: { fontSize: 9, bold: true, margin: [3, 3, 3, 3] },
       stat: { fontSize: 9 },
     },
   }
@@ -210,7 +215,42 @@ function studentDocument(subject: string, variants: PrintVariant[]): TDocumentDe
   return makeDocument(subject, content, `Варианты теста: ${subject}`)
 }
 
-function answerKeyDocument(subject: string, variants: PrintVariant[]): TDocumentDefinitions {
+function sourceStatsTable(title: string, stats: PrintVariant['sourceStats']): Content {
+  return {
+    table: {
+      widths: ['*', 70, 70, 70],
+      body: [
+        [
+          { text: title, colSpan: 4, style: 'statGroupHeading', fillColor: '#eaf2ff' },
+          '',
+          '',
+          '',
+        ],
+        [
+          { text: 'Исходный тест', bold: true },
+          { text: 'Взято', bold: true },
+          { text: 'Всего', bold: true },
+          { text: 'Доля', bold: true },
+        ],
+        ...stats.map((stat) => [
+          { text: stat.title, style: 'stat' },
+          { text: String(stat.selectedCount), style: 'stat' },
+          { text: String(stat.availableCount), style: 'stat' },
+          { text: `${stat.coveragePercent.toFixed(1)}%`, style: 'stat' },
+        ]),
+      ],
+      dontBreakRows: true,
+    },
+    layout: 'lightHorizontalLines',
+    margin: [0, 0, 0, 8],
+  }
+}
+
+function answerKeyDocument(
+  subject: string,
+  variants: PrintVariant[],
+  questionSelection: QuestionSelectionMode
+): TDocumentDefinitions {
   const content: Content[] = []
   content.push({
     text: `Ключ ответов · ${subject}`,
@@ -245,32 +285,19 @@ function answerKeyDocument(subject: string, variants: PrintVariant[]): TDocument
     style: 'sectionHeading',
     pageBreak: 'before',
   })
-  content.push({
-    table: {
-      headerRows: 1,
-      widths: [56, '*', 70, 70, 70],
-      body: [
-        [
-          { text: 'Вариант', bold: true },
-          { text: 'Исходный тест', bold: true },
-          { text: 'Взято', bold: true },
-          { text: 'Всего', bold: true },
-          { text: 'Доля', bold: true },
-        ],
-        ...variants.flatMap((variant) =>
-          variant.sourceStats.map((stat) => [
-            { text: variant.code, style: 'stat' },
-            { text: stat.title, style: 'stat' },
-            { text: String(stat.selectedCount), style: 'stat' },
-            { text: String(stat.availableCount), style: 'stat' },
-            { text: `${stat.coveragePercent.toFixed(1)}%`, style: 'stat' },
-          ])
-        ),
-      ],
-      dontBreakRows: true,
-    },
-    layout: 'lightHorizontalLines',
-  })
+  if (questionSelection === 'shared') {
+    const firstCode = variants[0].code
+    const lastCode = variants[variants.length - 1].code
+    const variantRange = firstCode === lastCode ? firstCode : `${firstCode}–${lastCode}`
+    content.push(sourceStatsTable(
+      `Общая статистика · варианты ${variantRange}`,
+      variants[0].sourceStats
+    ))
+  } else {
+    for (const variant of variants) {
+      content.push(sourceStatsTable(`Статистика · вариант ${variant.code}`, variant.sourceStats))
+    }
+  }
 
   return makeDocument(subject, content, `Ключ ответов: ${subject}`)
 }
@@ -308,7 +335,8 @@ function createPdfBlob(document: TDocumentDefinitions): Promise<Blob> {
 
 export async function createTestPdfFiles(
   subject: string,
-  variants: PrintVariant[]
+  variants: PrintVariant[],
+  questionSelection: QuestionSelectionMode
 ): Promise<TestPdfFiles> {
   if (variants.length === 0) throw new Error('Нет вариантов для создания PDF.')
   pdfMake.addVirtualFileSystem(vfsFonts)
@@ -322,7 +350,9 @@ export async function createTestPdfFiles(
   })
 
   const student = await createPdfBlob(studentDocument(subject, variants))
-  const answerKey = await createPdfBlob(answerKeyDocument(subject, variants))
+  const answerKey = await createPdfBlob(
+    answerKeyDocument(subject, variants, questionSelection)
+  )
   const safeSubject = filenamePart(subject)
 
   return {

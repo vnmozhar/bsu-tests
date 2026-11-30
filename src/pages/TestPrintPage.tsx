@@ -200,7 +200,7 @@ export default function TestPrintPage({ onBack }: Props) {
       }
       const variants = generatePrintVariants(response.tests, settings)
       const { createTestPdfFiles } = await import('../utils/test-pdf')
-      const files = await createTestPdfFiles(subject, variants)
+      const files = await createTestPdfFiles(subject, variants, questionSelection)
       setPdfFiles(files)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
