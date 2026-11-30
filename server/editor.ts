@@ -128,8 +128,6 @@ export async function saveEditorDraft(
     },
     {
       $set: {
-        tenantId: identity.tenantId,
-        author: test.author,
         subject: definition.subject,
         title: definition.title,
         questions: definition.questions,

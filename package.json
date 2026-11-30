@@ -15,7 +15,7 @@
     "migrate:test-ownership": "node scripts/migrate-test-ownership.mjs",
     "create:identity": "node scripts/create-access-identity.mjs",
     "migrate:tenants": "node scripts/migrate-tenants.mjs",
-    "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs",
+    "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs && node --experimental-strip-types scripts/check-editor-draft.mjs",
     "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs"
   },
   "dependencies": {

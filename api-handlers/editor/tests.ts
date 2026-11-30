@@ -9,6 +9,7 @@ import {
   type EditorTestListItem,
 } from '../../server/editor.js'
 import {
+  getDatabaseErrorSummary,
   getDatabase,
   getMongoClient,
 } from '../../server/mongodb.js'
@@ -248,8 +249,7 @@ export default async function handler(
       test: { id: testId, subject: test.subject, title: test.title, status: 'draft' },
     })
   } catch (error) {
-    const errorName = error instanceof Error ? error.name : 'UnknownError'
-    console.error(`Editor tests request failed (${errorName}).`)
+    console.error(`Editor tests request failed (${getDatabaseErrorSummary(error)}).`)
     sendJson(response, 503, { status: 'unavailable' })
   }
 }
