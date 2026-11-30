@@ -6,9 +6,14 @@ import type { PrintQuestion, PrintVariant } from './test-variants'
 
 const PAGE_BODY_HEIGHT = 440
 
+interface NumberedQuestion {
+  question: PrintQuestion
+  number: number
+}
+
 interface PageQuestions {
-  questions: PrintQuestion[]
-  firstQuestionNumber: number
+  left: NumberedQuestion[]
+  right: NumberedQuestion[]
 }
 
 function lineCount(value: string, charactersPerLine: number): number {
@@ -29,29 +34,41 @@ function estimateQuestionHeight(question: PrintQuestion): number {
 
 function groupQuestionsIntoPages(questions: PrintQuestion[]): PageQuestions[] {
   const pages: PageQuestions[] = []
-  let pageQuestions: PrintQuestion[] = []
-  let pageHeight = 0
-  let firstQuestionNumber = 1
+  let page: PageQuestions = { left: [], right: [] }
+  let leftHeight = 0
+  let rightHeight = 0
+  let activeColumn: 'left' | 'right' = 'left'
 
-  for (let index = 0; index < questions.length; index += 2) {
-    const rowQuestions = questions.slice(index, index + 2)
-    const rowHeight = Math.max(...rowQuestions.map(estimateQuestionHeight)) + 12
-    if (rowHeight > PAGE_BODY_HEIGHT) {
+  for (const [index, question] of questions.entries()) {
+    const height = estimateQuestionHeight(question) + 12
+    if (height > PAGE_BODY_HEIGHT) {
       throw new Error(
         `Вопрос ${index + 1} слишком длинный для одной колонки A4. Сократите текст или варианты ответа.`
       )
     }
-    if (pageQuestions.length > 0 && pageHeight + rowHeight > PAGE_BODY_HEIGHT) {
-      pages.push({ questions: pageQuestions, firstQuestionNumber })
-      pageQuestions = []
-      pageHeight = 0
-      firstQuestionNumber = index + 1
+
+    if (activeColumn === 'left' && leftHeight + height <= PAGE_BODY_HEIGHT) {
+      page.left.push({ question, number: index + 1 })
+      leftHeight += height
+      continue
     }
-    pageQuestions.push(...rowQuestions)
-    pageHeight += rowHeight
+
+    activeColumn = 'right'
+    if (rightHeight + height <= PAGE_BODY_HEIGHT) {
+      page.right.push({ question, number: index + 1 })
+      rightHeight += height
+      continue
+    }
+
+    pages.push(page)
+    page = { left: [], right: [] }
+    leftHeight = height
+    rightHeight = 0
+    activeColumn = 'left'
+    page.left.push({ question, number: index + 1 })
   }
 
-  if (pageQuestions.length > 0) pages.push({ questions: pageQuestions, firstQuestionNumber })
+  if (page.left.length > 0 || page.right.length > 0) pages.push(page)
   return pages
 }
 
@@ -90,38 +107,15 @@ function questionCell(
   }
 }
 
-function answerCell(question: PrintQuestion, questionNumber: number): TableCell {
+function borderedQuestion(question: TableCell): Content {
   return {
-    stack: [
-      {
-        text: [
-          { text: `${questionNumber}. `, bold: true },
-          { text: question.correctAnswers.join(', ') || 'Нет ключа' },
-        ],
-        style: 'answer',
-      },
-    ],
-    margin: [7, 6, 7, 6],
-    verticalAlignment: 'top',
+    table: {
+      widths: ['*'],
+      body: [[question]],
+      dontBreakRows: true,
+    },
+    layout: questionTableLayout,
   }
-}
-
-function questionRows(
-  questions: PrintQuestion[],
-  render: (question: PrintQuestion, number: number) => TableCell,
-  firstQuestionNumber = 1
-): TableCell[][] {
-  const rows: TableCell[][] = []
-  for (let index = 0; index < questions.length; index += 2) {
-    const left = questions[index]
-    const right = questions[index + 1]
-    if (!left) continue
-    rows.push([
-      render(left, firstQuestionNumber + index),
-      right ? render(right, firstQuestionNumber + index + 1) : '',
-    ])
-  }
-  return rows
 }
 
 const questionTableLayout: CustomTableLayout = {
@@ -165,7 +159,8 @@ function makeDocument(
       question: { fontSize: 9.5, lineHeight: 1.15 },
       instruction: { fontSize: 8, color: '#475569', margin: [0, 2, 0, 3] },
       option: { fontSize: 9, margin: [0, 1, 0, 1] },
-      answer: { fontSize: 10 },
+      keyHeading: { fontSize: 12, bold: true },
+      keyEntry: { fontSize: 7.5, lineHeight: 1, margin: [2, 2, 2, 2] },
       sectionHeading: { fontSize: 13, bold: true, margin: [0, 10, 0, 6] },
       stat: { fontSize: 9 },
     },
@@ -194,16 +189,19 @@ function studentDocument(subject: string, variants: PrintVariant[]): TDocumentDe
         })
       }
       content.push({
-        table: {
-          widths: ['*', '*'],
-          body: questionRows(
-            page.questions,
-            (question, number) => questionCell(question, number, variant.code),
-            page.firstQuestionNumber
-          ),
-          dontBreakRows: true,
-        },
-        layout: questionTableLayout,
+        columns: [
+          {
+            stack: page.left.map(({ question, number }) =>
+              borderedQuestion(questionCell(question, number, variant.code))
+            ),
+          },
+          {
+            stack: page.right.map(({ question, number }) =>
+              borderedQuestion(questionCell(question, number, variant.code))
+            ),
+          },
+        ],
+        columnGap: 12,
       })
       pageNumber += 1
     }
@@ -214,30 +212,33 @@ function studentDocument(subject: string, variants: PrintVariant[]): TDocumentDe
 
 function answerKeyDocument(subject: string, variants: PrintVariant[]): TDocumentDefinitions {
   const content: Content[] = []
-  let pageNumber = 0
-
-  for (const variant of variants) {
-    const pages = groupQuestionsIntoPages(variant.questions)
-    for (const page of pages) {
-      content.push({
-        columns: [
-          { text: `Ключ ответов · ${subject}`, style: 'pageHeading' },
-          { text: `Вариант ${variant.code}`, style: 'variantCode' },
+  content.push({
+    text: `Ключ ответов · ${subject}`,
+    style: 'keyHeading',
+    margin: [0, 0, 0, 6],
+  })
+  content.push({
+    table: {
+      widths: [42, '*'],
+      body: [
+        [
+          { text: 'Вариант', bold: true },
+          { text: 'Ответы по номерам вопросов', bold: true },
         ],
-        margin: [0, 0, 0, 10],
-        ...(pageNumber > 0 ? { pageBreak: 'before' as const } : {}),
-      })
-      content.push({
-        table: {
-          widths: ['*', '*'],
-          body: questionRows(page.questions, answerCell, page.firstQuestionNumber),
-          dontBreakRows: true,
-        },
-        layout: questionTableLayout,
-      })
-      pageNumber += 1
-    }
-  }
+        ...variants.map((variant) => [
+          { text: variant.code, style: 'keyEntry' },
+          {
+            text: variant.questions
+              .map((question, index) => `${index + 1}. ${question.correctAnswers.join(', ') || '—'}`)
+              .join('   '),
+            style: 'keyEntry',
+          },
+        ]),
+      ],
+      dontBreakRows: true,
+    },
+    layout: 'lightHorizontalLines',
+  })
 
   content.push({
     text: 'Статистика по источникам',
