@@ -23,7 +23,10 @@ export interface TestDocument {
   sourceType: 'legacy-json' | 'portal-editor'
   questionCount: number
   activeVersionId?: string
-  status: 'draft' | 'published'
+  status: 'draft' | 'published' | 'archived'
+  attemptCount?: number
+  archivedFromStatus?: 'draft' | 'published'
+  archivedAt?: Date
   createdAt?: Date
   updatedAt?: Date
 }

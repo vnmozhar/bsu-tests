@@ -112,6 +112,10 @@ export default async function handler(
     const identity = await getEditorIdentity(database, request, response)
     if (!identity) return
     const plan = await buildImportPlan(database, identity, testPackage)
+    if (body.action === 'apply' && plan.some(({ existing }) => existing?.status === 'archived')) {
+      sendJson(response, 409, { status: 'test_archived' })
+      return
+    }
     const preview = plan.map(({ definition, existing }) => ({
       testId: existing?._id ?? null,
       action: existing ? 'update_draft' : 'create_draft',

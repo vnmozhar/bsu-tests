@@ -711,6 +711,19 @@ body {
   min-width: 0;
 }
 
+.portal-editor-subject-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.portal-editor-subject-controls label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
 .portal-editor-loading {
   min-height: 180px;
   display: grid;
@@ -738,7 +751,7 @@ body {
   min-width: 0;
   display: grid;
   gap: 3px;
-  padding: 4px 40px 4px 4px;
+  padding: 4px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -747,13 +760,58 @@ body {
 }
 
 .portal-editor-test-select:disabled {
-  cursor: wait;
+  cursor: default;
+  opacity: 0.72;
 }
 
-.portal-editor-test-duplicate {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+.portal-editor-test-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.portal-editor-test-actions .ant-btn {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.portal-editor-version-history {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.portal-editor-version-list {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.portal-editor-version-list .ant-btn {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  display: grid;
+  justify-items: start;
+  padding-block: 8px;
+  white-space: normal;
+  text-align: left;
+}
+
+.portal-editor-version-list .ant-btn span {
+  overflow-wrap: anywhere;
+}
+
+.portal-editor-version-content {
+  min-width: 0;
+  max-height: 65vh;
+  overflow: auto;
 }
 
 .portal-editor-test-item-title,
@@ -1105,6 +1163,19 @@ body {
   .portal-editor-columns,
   .portal-editor-metadata {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-editor-subject-controls,
+  .portal-editor-version-history {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-editor-version-list {
+    max-height: 180px;
+  }
+
+  .portal-editor-version-content {
+    max-height: 52vh;
   }
 
   .portal-editor-title-row {

@@ -35,10 +35,25 @@ export interface EditorTestListItem {
   subject: string
   title: string
   status: TestDocument['status']
+  archivedFromStatus?: TestDocument['archivedFromStatus']
   questionCount: number
   hasDraft: boolean
+  hasAttempts: boolean
   version: number | null
   updatedAt: Date
+}
+
+export function getRestoredTestStatus(
+  test: Pick<TestDocument, 'archivedFromStatus' | 'activeVersionId'>
+): 'draft' | 'published' {
+  return test.archivedFromStatus ?? (test.activeVersionId ? 'published' : 'draft')
+}
+
+export function hasTestAttempts(
+  test: Pick<TestDocument, '_id' | 'attemptCount'>,
+  attemptTestIds: ReadonlySet<string>
+): boolean {
+  return (test.attemptCount ?? 0) > 0 || attemptTestIds.has(test._id)
 }
 
 export async function getEditorIdentity(

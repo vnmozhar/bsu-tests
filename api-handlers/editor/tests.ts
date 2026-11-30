@@ -4,6 +4,8 @@ import { recordAuditEvent } from '../../server/auth.js'
 import {
   getEditorIdentity,
   getEditorTestQuestions,
+  getRestoredTestStatus,
+  hasTestAttempts,
   saveEditorDraft,
   type EditorDraftDocument,
   type EditorTestListItem,
@@ -13,6 +15,7 @@ import {
   getDatabase,
   getMongoClient,
 } from '../../server/mongodb.js'
+import { ensureAttemptIndexes, type AttemptDocument } from '../../server/attempts.js'
 import type { TestDocument, TestVersionDocument } from '../../server/legacy-tests.js'
 import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
@@ -29,30 +32,88 @@ export default async function handler(
     const identity = await getEditorIdentity(database, request, response)
     if (!identity) return
 
+    const filter = {
+      testBankId: identity.testBankId,
+      tenantId: identity.tenantId,
+    }
+
     if (request.method === 'GET') {
-      const tests = await database
+      const url = new URL(request.url ?? '/', 'http://localhost')
+      if (url.searchParams.get('subjects') === '1') {
+        const [testMetadata, drafts] = await Promise.all([
+          database.collection<TestDocument>('tests').find(filter, {
+            projection: { _id: 1, subject: 1 },
+          }).toArray(),
+          database.collection<EditorDraftDocument>('testDrafts').find(filter, {
+            projection: { _id: 1, subject: 1 },
+          }).toArray(),
+        ])
+        const draftById = new Map(drafts.map((draft) => [draft._id, draft.subject]))
+        const subjects = [...new Set(testMetadata
+          .map((test) => draftById.get(test._id) ?? test.subject)
+          .filter((subject) => typeof subject === 'string'))].sort((a, b) => a.localeCompare(b))
+        sendJson(response, 200, {
+          status: 'ok',
+          subjects,
+        })
+        return
+      }
+
+      const subject = url.searchParams.get('subject')?.trim()
+      if (!subject || subject.length > 120) {
+        sendJson(response, 400, { status: 'subject_required' })
+        return
+      }
+      await ensureAttemptIndexes(database)
+      const includeArchived = url.searchParams.get('includeArchived') === 'true'
+      const draftsForSubject = await database.collection<EditorDraftDocument>('testDrafts').find({
+        ...filter,
+        subject,
+      }, { projection: { _id: 1 } }).toArray()
+      const candidateTests = await database
         .collection<TestDocument>('tests')
         .find({
-          testBankId: identity.testBankId,
-          tenantId: identity.tenantId,
+          ...filter,
+          $or: [
+            { subject },
+            { _id: { $in: draftsForSubject.map((draft) => draft._id) } },
+          ],
+          ...(!includeArchived ? { status: { $ne: 'archived' } } : {}),
         })
         .sort({ subject: 1, title: 1 })
         .toArray()
+      const candidateIds = candidateTests.map((test) => test._id)
+      const candidateDrafts = await database.collection<EditorDraftDocument>('testDrafts').find({
+        _id: { $in: candidateIds },
+        ...filter,
+      }).toArray()
+      const candidateDraftById = new Map(
+        candidateDrafts.map((draft) => [draft._id, draft])
+      )
+      const tests = candidateTests.filter(
+        (test) => (candidateDraftById.get(test._id)?.subject ?? test.subject) === subject
+      )
       const testIds = tests.map((test) => test._id)
-      const [drafts, versions] = await Promise.all([
-        database.collection<EditorDraftDocument>('testDrafts').find({
-          _id: { $in: testIds },
-          testBankId: identity.testBankId,
-          tenantId: identity.tenantId,
-        }).toArray(),
+      const [versions, attemptedTestIds] = await Promise.all([
         database.collection<TestVersionDocument>('testVersions').find({
           testId: { $in: tests.map((test) => test._id) },
           testBankId: identity.testBankId,
           tenantId: identity.tenantId,
         }, { projection: { _id: 1, testId: 1, version: 1 } }).toArray(),
+        testIds.length === 0
+          ? Promise.resolve([])
+          : database.collection<AttemptDocument>('attempts').distinct(
+              'questions.testId',
+              {
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+                'questions.testId': { $in: testIds },
+              }
+            ),
       ])
-      const draftById = new Map(drafts.map((draft) => [draft._id, draft]))
+      const draftById = candidateDraftById
       const versionById = new Map(versions.map((version) => [version._id, version.version]))
+      const testsWithAttempts = new Set(attemptedTestIds)
       const items: EditorTestListItem[] = tests.map((test) => {
         const draft = draftById.get(test._id)
         const currentVersion = test.activeVersionId
@@ -65,8 +126,10 @@ export default async function handler(
           subject: draft?.subject ?? test.subject,
           title: draft?.title ?? test.title,
           status: test.status,
+          archivedFromStatus: test.archivedFromStatus,
           questionCount: draft?.questions.length ?? test.questionCount,
           hasDraft: Boolean(draft),
+          hasAttempts: hasTestAttempts(test, testsWithAttempts),
           version: currentVersion,
           updatedAt: draft?.updatedAt ?? test.updatedAt ?? test.createdAt ?? new Date(0),
         }
@@ -97,8 +160,162 @@ export default async function handler(
       return
     }
 
-    if (body.action !== undefined && body.action !== 'duplicate') {
+    const supportedActions = ['duplicate', 'archive', 'restore', 'delete']
+    if (
+      body.action !== undefined &&
+      (typeof body.action !== 'string' || !supportedActions.includes(body.action))
+    ) {
       sendJson(response, 400, { status: 'invalid_test_metadata' })
+      return
+    }
+
+    if (
+      body.action === 'archive' ||
+      body.action === 'restore' ||
+      body.action === 'delete'
+    ) {
+      if (typeof body.testId !== 'string' || !body.testId || body.testId.length > 100) {
+        sendJson(response, 400, { status: 'invalid_test_id' })
+        return
+      }
+
+      const testId = body.testId
+      const client = await getMongoClient()
+      const session = client.startSession()
+      let testFound = false
+      let testHasAttempts = false
+      try {
+        await session.withTransaction(async () => {
+          const test = await database.collection<TestDocument>('tests').findOne({
+            _id: testId,
+            testBankId: identity.testBankId,
+            tenantId: identity.tenantId,
+          }, { session })
+          if (!test) return
+          testFound = true
+
+          if (body.action === 'delete') {
+            if ((test.attemptCount ?? 0) > 0) {
+              testHasAttempts = true
+              return
+            }
+            const attempt = await database.collection<AttemptDocument>('attempts').findOne(
+              {
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+                'questions.testId': test._id,
+              },
+              { session, projection: { _id: 1 } }
+            )
+            if (attempt) {
+              testHasAttempts = true
+              return
+            }
+
+            await database.collection<EditorDraftDocument>('testDrafts').deleteOne(
+              {
+                _id: test._id,
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+              },
+              { session }
+            )
+            await database.collection<TestVersionDocument>('testVersions').deleteMany(
+              {
+                testId: test._id,
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+              },
+              { session }
+            )
+            await database.collection<TestDocument>('tests').deleteOne(
+              {
+                _id: test._id,
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+              },
+              { session }
+            )
+            await recordAuditEvent(
+              database,
+              request,
+              'editor.test_deleted',
+              'success',
+              identity,
+              session,
+              { testId: test._id, subject: test.subject, title: test.title }
+            )
+            return
+          }
+
+          if (body.action === 'archive' && test.status !== 'archived') {
+            await database.collection<TestDocument>('tests').updateOne(
+              {
+                _id: test._id,
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+              },
+              {
+                $set: {
+                  status: 'archived',
+                  archivedFromStatus: test.status,
+                  archivedAt: new Date(),
+                  updatedAt: new Date(),
+                },
+              },
+              { session }
+            )
+            await recordAuditEvent(
+              database,
+              request,
+              'editor.test_archived',
+              'success',
+              identity,
+              session,
+              { testId: test._id, subject: test.subject, title: test.title }
+            )
+            return
+          }
+
+          if (body.action === 'restore' && test.status === 'archived') {
+            const restoredStatus = getRestoredTestStatus(test)
+            await database.collection<TestDocument>('tests').updateOne(
+              {
+                _id: test._id,
+                testBankId: identity.testBankId,
+                tenantId: identity.tenantId,
+              },
+              {
+                $set: { status: restoredStatus, updatedAt: new Date() },
+                $unset: { archivedFromStatus: '', archivedAt: '' },
+              },
+              { session }
+            )
+            await recordAuditEvent(
+              database,
+              request,
+              'editor.test_restored',
+              'success',
+              identity,
+              session,
+              { testId: test._id, subject: test.subject, title: test.title }
+            )
+          }
+        })
+      } finally {
+        await session.endSession()
+      }
+
+      if (!testFound) {
+        sendJson(response, 404, { status: 'test_not_found' })
+        return
+      }
+      if (testHasAttempts) {
+        sendJson(response, 409, { status: 'test_has_attempts' })
+        return
+      }
+
+      sendJson(response, 200, { status: 'ok' })
       return
     }
 
@@ -112,6 +329,7 @@ export default async function handler(
       const client = await getMongoClient()
       const session = client.startSession()
       let duplicate: TestDocument | null
+      let sourceArchived = false
       try {
         duplicate = await session.withTransaction(async () => {
           const source = await database.collection<TestDocument>('tests').findOne({
@@ -120,6 +338,10 @@ export default async function handler(
             tenantId: identity.tenantId,
           }, { session })
           if (!source) return null
+          if (source.status === 'archived') {
+            sourceArchived = true
+            return null
+          }
 
           const sourceDraft = await database.collection<EditorDraftDocument>('testDrafts').findOne({
             _id: source._id,
@@ -173,6 +395,10 @@ export default async function handler(
         await session.endSession()
       }
 
+      if (sourceArchived) {
+        sendJson(response, 409, { status: 'test_archived' })
+        return
+      }
       if (!duplicate) {
         sendJson(response, 404, { status: 'test_not_found' })
         return

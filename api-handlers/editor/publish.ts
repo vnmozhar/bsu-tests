@@ -59,6 +59,10 @@ export default async function handler(
       sendJson(response, 404, { status: 'test_not_found' })
       return
     }
+    if (test.status === 'archived') {
+      sendJson(response, 409, { status: 'test_archived' })
+      return
+    }
     if (!draft) {
       sendJson(response, 409, { status: 'draft_not_found' })
       return

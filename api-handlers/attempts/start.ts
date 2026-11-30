@@ -6,6 +6,7 @@ import {
   getQuestionReferences,
   getPublicQuestion,
   type QuestionReference,
+  type TestDocument,
 } from '../../server/legacy-tests.js'
 import {
   ensureAttemptIndexes,
@@ -25,6 +26,8 @@ function shuffle<T>(values: T[]): T[] {
   }
   return values
 }
+
+class AttemptSourceUnavailableError extends Error {}
 
 export default async function handler(
   request: IncomingMessage,
@@ -105,8 +108,26 @@ export default async function handler(
 
     const client = await getMongoClient()
     const session = client.startSession()
+    let sourceUnavailable = false
     try {
       await session.withTransaction(async () => {
+        const testIds = [...new Set(attempt.questions.map((question) => question.testId))].sort()
+        for (const testId of testIds) {
+          const result = await database.collection<TestDocument>('tests').updateOne(
+            {
+              _id: testId,
+              testBankId: identity.testBankId,
+              tenantId: identity.tenantId,
+              status: 'published',
+            },
+            { $inc: { attemptCount: 1 } },
+            { session }
+          )
+          if (result.matchedCount !== 1) {
+            sourceUnavailable = true
+            throw new AttemptSourceUnavailableError()
+          }
+        }
         await database.collection<AttemptDocument>('attempts').insertOne(attempt, { session })
         await recordAuditEvent(
           database,
@@ -117,8 +138,15 @@ export default async function handler(
           session
         )
       })
+    } catch (error) {
+      if (!(error instanceof AttemptSourceUnavailableError)) throw error
     } finally {
       await session.endSession()
+    }
+
+    if (sourceUnavailable) {
+      sendJson(response, 409, { status: 'not_found' })
+      return
     }
 
     sendJson(response, 201, {

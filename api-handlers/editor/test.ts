@@ -31,6 +31,7 @@ export default async function handler(
     if (!identity) return
 
     if (request.method === 'GET') {
+      const url = new URL(request.url ?? '/', 'http://localhost')
       const testId = getTestId(request)
       if (!testId) {
         sendJson(response, 400, { status: 'invalid_test_id' })
@@ -43,6 +44,55 @@ export default async function handler(
       })
       if (!test) {
         sendJson(response, 404, { status: 'test_not_found' })
+        return
+      }
+
+      if (url.searchParams.get('history') === '1') {
+        const versions = await database.collection<TestVersionDocument>('testVersions').find({
+          testId: test._id,
+          testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
+        }, {
+          projection: { _id: 1, version: 1, author: 1, publishedAt: 1 },
+        }).sort({ version: -1 }).toArray()
+        sendJson(response, 200, {
+          status: 'ok',
+          versions: versions.map((version) => ({
+            id: version._id,
+            version: version.version,
+            author: version.author,
+            publishedAt: version.publishedAt,
+          })),
+        })
+        return
+      }
+
+      const requestedVersionId = url.searchParams.get('versionId')
+      if (requestedVersionId && requestedVersionId.length > 100) {
+        sendJson(response, 400, { status: 'invalid_version_id' })
+        return
+      }
+      if (requestedVersionId) {
+        const version = await database.collection<TestVersionDocument>('testVersions').findOne({
+          _id: requestedVersionId,
+          testId: test._id,
+          testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
+        })
+        if (!version) {
+          sendJson(response, 404, { status: 'test_version_not_found' })
+          return
+        }
+        sendJson(response, 200, {
+          status: 'ok',
+          version: {
+            id: version._id,
+            version: version.version,
+            author: version.author,
+            publishedAt: version.publishedAt,
+            questions: version.questions,
+          },
+        })
         return
       }
 
@@ -143,6 +193,10 @@ export default async function handler(
     })
     if (!test) {
       sendJson(response, 404, { status: 'test_not_found' })
+      return
+    }
+    if (test.status === 'archived') {
+      sendJson(response, 409, { status: 'test_archived' })
       return
     }
 

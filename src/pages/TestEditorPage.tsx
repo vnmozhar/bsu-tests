@@ -19,10 +19,14 @@ import {
 import {
   ArrowLeftOutlined,
   CopyOutlined,
+  DeleteOutlined,
   DownloadOutlined,
   FileAddOutlined,
   FilePdfOutlined,
+  HistoryOutlined,
+  InboxOutlined,
   PlusOutlined,
+  RollbackOutlined,
   SaveOutlined,
   UploadOutlined,
 } from '@ant-design/icons'
@@ -33,6 +37,7 @@ const { TextArea } = Input
 
 type Selection = 'single' | 'multiple'
 type ImportFormat = 'json' | 'csv'
+type TestStatus = 'draft' | 'published' | 'archived'
 
 interface EditorQuestion {
   id: number
@@ -49,14 +54,27 @@ interface EditorTestSummary {
   author: string
   subject: string
   title: string
-  status: 'draft' | 'published'
+  status: TestStatus
+  archivedFromStatus?: Exclude<TestStatus, 'archived'>
   questionCount: number
   hasDraft: boolean
+  hasAttempts: boolean
   version: number | null
   updatedAt: string
 }
 
 interface EditorTest extends EditorTestSummary {
+  questions: EditorQuestion[]
+}
+
+interface EditorVersionSummary {
+  id: string
+  version: number
+  author: string
+  publishedAt: string
+}
+
+interface EditorVersion extends EditorVersionSummary {
   questions: EditorQuestion[]
 }
 
@@ -85,6 +103,9 @@ function getErrorMessage(error: unknown): string {
   const messages: Record<string, string> = {
     editor_access_required: 'Для редактора тестов недостаточно прав.',
     test_not_found: 'Тест не найден в активном банке.',
+    test_has_attempts: 'Нельзя удалить тест: по нему уже есть попытки прохождения.',
+    test_archived: 'Сначала восстановите тест из архива.',
+    test_version_not_found: 'Версия теста не найдена.',
     draft_not_found: 'Сначала сохраните черновик.',
     nothing_to_export: 'Нет тестов с вопросами для экспорта.',
   }
@@ -302,10 +323,14 @@ function QuestionCard({
 
 export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [tests, setTests] = useState<EditorTestSummary[]>([])
+  const [subjects, setSubjects] = useState<string[]>([])
+  const [selectedSubject, setSelectedSubject] = useState<string>()
+  const [showArchived, setShowArchived] = useState(false)
   const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
   const [loading, setLoading] = useState(true)
   const [openingTestId, setOpeningTestId] = useState<string | null>(null)
   const [duplicatingTestId, setDuplicatingTestId] = useState<string | null>(null)
+  const [changingTestId, setChangingTestId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [exportingFormat, setExportingFormat] = useState<ImportFormat | null>(null)
   const [error, setError] = useState('')
@@ -317,22 +342,29 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [importFile, setImportFile] = useState<{ format: ImportFormat; content: string; name: string } | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [importLoading, setImportLoading] = useState(false)
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
+  const [versionHistoryLoading, setVersionHistoryLoading] = useState(false)
+  const [versionHistory, setVersionHistory] = useState<EditorVersionSummary[]>([])
+  const [selectedVersion, setSelectedVersion] = useState<EditorVersion | null>(null)
+  const [selectedVersionLoading, setSelectedVersionLoading] = useState(false)
+  const [versionHistoryError, setVersionHistoryError] = useState('')
   const isBusy =
     loading ||
     openingTestId !== null ||
     duplicatingTestId !== null ||
+    changingTestId !== null ||
     saving ||
     exportingFormat !== null ||
     importLoading
 
-  const loadTests = useCallback(async () => {
+  const loadSubjects = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const response = await apiRequest<{ status: string; tests: EditorTestSummary[] }>(
-        '/api/editor/tests'
+      const response = await apiRequest<{ status: string; subjects: string[] }>(
+        '/api/editor/tests?subjects=1'
       )
-      setTests(response.tests)
+      setSubjects(response.subjects)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -341,8 +373,42 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   }, [])
 
   useEffect(() => {
-    void loadTests()
-  }, [loadTests])
+    void loadSubjects()
+  }, [loadSubjects])
+
+  const loadTests = async (
+    subject = selectedSubject,
+    includeArchived = showArchived
+  ) => {
+    if (!subject) {
+      setTests([])
+      setLoading(false)
+      return
+    }
+
+    setLoading(true)
+    setError('')
+    try {
+      const params = new URLSearchParams({
+        subject,
+        includeArchived: String(includeArchived),
+      })
+      const response = await apiRequest<{ status: string; tests: EditorTestSummary[] }>(
+        `/api/editor/tests?${params.toString()}`
+      )
+      setTests(response.tests)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const selectSubject = (subject: string) => {
+    setSelectedSubject(subject)
+    setActiveTest(null)
+    void loadTests(subject, showArchived)
+  }
 
   const openTest = async (testId: string) => {
     setOpeningTestId(testId)
@@ -373,7 +439,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       setCreateOpen(false)
       setNewSubject('')
       setNewTitle('')
-      await loadTests()
+      setSelectedSubject(newSubject.trim())
+      await loadSubjects()
+      await loadTests(newSubject.trim(), showArchived)
       await openTest(response.test.id)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -404,6 +472,104 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     }
   }
 
+  const changeTestAction = async (
+    action: 'archive' | 'restore' | 'delete',
+    test: EditorTestSummary
+  ) => {
+    setChangingTestId(test.id)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest('/api/editor/tests', {
+        method: 'POST',
+        body: JSON.stringify({ action, testId: test.id }),
+      })
+      if (action === 'archive' || action === 'delete') {
+        setActiveTest((current) => current?.id === test.id ? null : current)
+      }
+      setNotice(
+        action === 'archive'
+          ? `Тест «${test.title}» перемещён в архив.`
+          : action === 'restore'
+            ? `Тест «${test.title}» восстановлен.`
+            : `Тест «${test.title}» удалён.`
+      )
+      await loadTests(selectedSubject, showArchived)
+      if (action === 'restore' || action === 'delete') await loadSubjects()
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setChangingTestId(null)
+    }
+  }
+
+  const confirmArchive = (test: EditorTestSummary) => {
+    Modal.confirm({
+      title: 'Переместить тест в архив?',
+      content: `Тест «${test.title}» будет скрыт от обучающихся. Его можно будет восстановить.`,
+      okText: 'В архив',
+      cancelText: 'Отмена',
+      onOk: () => changeTestAction('archive', test),
+    })
+  }
+
+  const confirmDelete = (test: EditorTestSummary) => {
+    Modal.confirm({
+      title: 'Удалить тест без возможности восстановления?',
+      content: `Будут удалены тест «${test.title}», его черновик и опубликованные версии. Удаление доступно только если по тесту нет попыток прохождения.`,
+      okText: 'Удалить',
+      okType: 'danger',
+      cancelText: 'Отмена',
+      onOk: () => changeTestAction('delete', test),
+    })
+  }
+
+  const loadHistoricalVersion = async (versionId: string) => {
+    if (!activeTest) return
+    setSelectedVersionLoading(true)
+    setSelectedVersion(null)
+    setVersionHistoryError('')
+    try {
+      const response = await apiRequest<{ status: string; version: EditorVersion }>(
+        `/api/editor/test?testId=${encodeURIComponent(activeTest.id)}&versionId=${encodeURIComponent(versionId)}`
+      )
+      setSelectedVersion(response.version)
+    } catch (requestError) {
+      setVersionHistoryError(getErrorMessage(requestError))
+    } finally {
+      setSelectedVersionLoading(false)
+    }
+  }
+
+  const openVersionHistory = async () => {
+    if (!activeTest) return
+    setVersionHistoryOpen(true)
+    setVersionHistoryLoading(true)
+    setVersionHistory([])
+    setSelectedVersion(null)
+    setVersionHistoryError('')
+    try {
+      const response = await apiRequest<{
+        status: string
+        versions: EditorVersionSummary[]
+      }>(`/api/editor/test?testId=${encodeURIComponent(activeTest.id)}&history=1`)
+      setVersionHistory(response.versions)
+      const latestVersion = response.versions[0]
+      if (latestVersion) await loadHistoricalVersion(latestVersion.id)
+    } catch (requestError) {
+      setVersionHistoryError(getErrorMessage(requestError))
+    } finally {
+      setVersionHistoryLoading(false)
+    }
+  }
+
+  const closeVersionHistory = () => {
+    setVersionHistoryOpen(false)
+    setVersionHistory([])
+    setSelectedVersion(null)
+    setVersionHistoryError('')
+  }
+
   const updateQuestion = (index: number, question: EditorQuestion) => {
     setActiveTest((current) => {
       if (!current) return current
@@ -428,7 +594,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         }),
       })
       setNotice('Черновик сохранён. Опубликованная версия теста пока не изменена.')
-      await loadTests()
+      setSelectedSubject(test.subject)
+      await loadSubjects()
+      await loadTests(test.subject, showArchived)
       return true
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -453,7 +621,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         body: JSON.stringify({ testId: activeTest.id }),
       })
       setNotice(`Опубликована версия ${response.version.version}.`)
-      await loadTests()
+      await loadTests(activeTest.subject, showArchived)
       await openTest(activeTest.id)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -525,7 +693,8 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       setImportOpen(false)
       setImportFile(null)
       setImportPreview(null)
-      await loadTests()
+      await loadSubjects()
+      await loadTests(selectedSubject, showArchived)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -637,66 +806,139 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
           <Card
             title={`Тесты (${tests.length})`}
             className="portal-editor-test-list"
-            extra={
+            extra={selectedSubject ? (
               <Button
                 loading={loading}
                 disabled={isBusy && !loading}
-                onClick={() => void loadTests()}
+                onClick={() => void loadTests(selectedSubject, showArchived)}
               >
                 Обновить
               </Button>
-            }
+            ) : null}
           >
-            {loading ? (
-              <div className="portal-editor-loading">
-                <Spin tip="Загружаем список тестов..." />
+            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <div className="portal-editor-subject-controls">
+                <label>
+                  <Text strong>Предмет</Text>
+                  <Select
+                    aria-label="Выбрать предмет для редактирования"
+                    placeholder="Сначала выберите предмет"
+                    value={selectedSubject}
+                    disabled={loading || subjects.length === 0 || isBusy}
+                    options={subjects.map((subject) => ({ value: subject, label: subject }))}
+                    onChange={selectSubject}
+                  />
+                </label>
+                <Checkbox
+                  checked={showArchived}
+                  disabled={!selectedSubject || loading || isBusy}
+                  onChange={(event) => {
+                    setShowArchived(event.target.checked)
+                    void loadTests(selectedSubject, event.target.checked)
+                  }}
+                >
+                  Показать архивные
+                </Checkbox>
               </div>
-            ) : tests.length === 0 ? (
-              <Empty description="В этом банке пока нет тестов." />
-            ) : (
-              <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                {tests.map((test) => (
-                  <div
-                    className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
-                    key={test.id}
-                  >
-                    <button
-                      type="button"
-                      className="portal-editor-test-select"
-                      disabled={isBusy}
-                      aria-busy={openingTestId === test.id}
-                      onClick={() => void openTest(test.id)}
+
+              {loading ? (
+                <div className="portal-editor-loading">
+                  <Spin tip="Загружаем список тестов..." />
+                </div>
+              ) : subjects.length === 0 ? (
+                <Empty description="Пока нет предметов. Создайте тест, чтобы начать." />
+              ) : !selectedSubject ? (
+                <Empty description="Выберите предмет, чтобы загрузить его тесты." />
+              ) : tests.length === 0 ? (
+                <Empty
+                  description={showArchived
+                    ? 'В этом предмете пока нет тестов.'
+                    : 'Активных тестов нет. Архивные можно показать переключателем выше.'}
+                />
+              ) : (
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  {tests.map((test) => (
+                    <div
+                      className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
+                      key={test.id}
                     >
-                      <span className="portal-editor-test-item-title-row">
-                        <span className="portal-editor-test-item-title">{test.title}</span>
-                        {openingTestId === test.id && <Spin size="small" />}
-                      </span>
-                      <span className="portal-editor-test-item-subject">{test.subject}</span>
-                      <span className="portal-editor-test-item-owner">
-                        Тенант: {test.tenantId} · Автор: {test.author}
-                      </span>
-                      <span className="portal-editor-test-item-meta">
-                        {test.status === 'published' ? `Опубликован v${test.version ?? '?'}` : 'Черновик'}
-                        {test.hasDraft ? ' · есть изменения' : ''}
-                        {' · '}{test.questionCount} вопр.
-                      </span>
-                    </button>
-                    <Button
-                      type="text"
-                      size="small"
-                      shape="circle"
-                      icon={<CopyOutlined />}
-                      aria-label={`Дублировать тест ${test.title}`}
-                      title={`Дублировать тест ${test.title}`}
-                      loading={duplicatingTestId === test.id}
-                      disabled={isBusy && duplicatingTestId !== test.id}
-                      onClick={() => void duplicateTest(test.id)}
-                      className="portal-editor-test-duplicate"
-                    />
-                  </div>
-                ))}
-              </Space>
-            )}
+                      <button
+                        type="button"
+                        className="portal-editor-test-select"
+                        disabled={isBusy || test.status === 'archived'}
+                        aria-busy={openingTestId === test.id}
+                        onClick={() => void openTest(test.id)}
+                      >
+                        <span className="portal-editor-test-item-title-row">
+                          <span className="portal-editor-test-item-title">{test.title}</span>
+                          {openingTestId === test.id && <Spin size="small" />}
+                        </span>
+                        <span className="portal-editor-test-item-subject">{test.subject}</span>
+                        <span className="portal-editor-test-item-owner">
+                          Тенант: {test.tenantId} · Автор: {test.author}
+                        </span>
+                        <span className="portal-editor-test-item-meta">
+                          {test.status === 'archived'
+                            ? `В архиве · до архива: ${test.archivedFromStatus === 'published' ? `опубликован v${test.version ?? '?'}` : 'черновик'}`
+                            : test.status === 'published'
+                              ? `Опубликован v${test.version ?? '?'}`
+                              : 'Черновик'}
+                          {test.hasDraft ? ' · есть изменения' : ''}
+                          {' · '}{test.questionCount} вопр.
+                          {test.hasAttempts ? ' · есть попытки' : ''}
+                        </span>
+                      </button>
+                      <div className="portal-editor-test-actions">
+                        {test.status !== 'archived' && (
+                          <Button
+                            type="text"
+                            icon={<CopyOutlined />}
+                            aria-label={`Дублировать тест ${test.title}`}
+                            title={`Дублировать тест ${test.title}`}
+                            loading={duplicatingTestId === test.id}
+                            disabled={isBusy && duplicatingTestId !== test.id}
+                            onClick={() => void duplicateTest(test.id)}
+                          />
+                        )}
+                        {test.status === 'archived' ? (
+                          <Button
+                            type="text"
+                            icon={<RollbackOutlined />}
+                            aria-label={`Восстановить тест ${test.title}`}
+                            title={`Восстановить тест ${test.title}`}
+                            loading={changingTestId === test.id}
+                            disabled={isBusy && changingTestId !== test.id}
+                            onClick={() => void changeTestAction('restore', test)}
+                          />
+                        ) : (
+                          <Button
+                            type="text"
+                            icon={<InboxOutlined />}
+                            aria-label={`Архивировать тест ${test.title}`}
+                            title={`Архивировать тест ${test.title}`}
+                            loading={changingTestId === test.id}
+                            disabled={isBusy && changingTestId !== test.id}
+                            onClick={() => confirmArchive(test)}
+                          />
+                        )}
+                        <Button
+                          danger
+                          type="text"
+                          icon={<DeleteOutlined />}
+                          aria-label={`Удалить тест ${test.title}`}
+                          title={test.hasAttempts
+                            ? 'Нельзя удалить: по тесту уже есть попытки прохождения.'
+                            : `Удалить тест ${test.title}`}
+                          disabled={test.hasAttempts || (isBusy && changingTestId !== test.id)}
+                          loading={changingTestId === test.id}
+                          onClick={() => confirmDelete(test)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </Space>
+              )}
+            </Space>
           </Card>
 
           <Card className="portal-editor-workspace">
@@ -719,6 +961,13 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                     </Text>
                   </div>
                   <Space wrap>
+                    <Button
+                      icon={<HistoryOutlined />}
+                      disabled={isBusy || activeTest.version === null}
+                      onClick={() => void openVersionHistory()}
+                    >
+                      История версий
+                    </Button>
                     <Button
                       icon={<SaveOutlined />}
                       loading={saving}
@@ -768,9 +1017,11 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                 <Divider orientation="left" plain>
                   Вопросы ({activeTest.questions.length})
                 </Divider>
-                <Button icon={<PlusOutlined />} disabled={isBusy} onClick={addQuestion}>
-                  Добавить вопрос
-                </Button>
+                {activeTest.questions.length > 0 && (
+                  <Button icon={<PlusOutlined />} disabled={isBusy} onClick={addQuestion}>
+                    Добавить вопрос
+                  </Button>
+                )}
                 {activeTest.questions.map((question, index) => (
                   <QuestionCard
                     key={`${activeTest.id}-${question.id}-${index}`}
@@ -936,6 +1187,90 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
             </div>
           )}
         </Space>
+      </Modal>
+
+      <Modal
+        title={`История версий${activeTest ? ` · ${activeTest.title}` : ''}`}
+        open={versionHistoryOpen}
+        onCancel={closeVersionHistory}
+        footer={<Button onClick={closeVersionHistory}>Закрыть</Button>}
+        width="min(960px, calc(100vw - 24px))"
+      >
+        {versionHistoryError && (
+          <Alert
+            type="error"
+            showIcon
+            closable
+            message={versionHistoryError}
+            onClose={() => setVersionHistoryError('')}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        {versionHistoryLoading ? (
+          <div className="portal-editor-loading">
+            <Spin tip="Загружаем историю версий..." />
+          </div>
+        ) : versionHistory.length === 0 ? (
+          <Empty description="У этого теста пока нет опубликованных версий." />
+        ) : (
+          <div className="portal-editor-version-history">
+            <nav aria-label="Список версий" className="portal-editor-version-list">
+              {versionHistory.map((version) => (
+                <Button
+                  key={version.id}
+                  type={selectedVersion?.id === version.id ? 'primary' : 'default'}
+                  disabled={selectedVersionLoading}
+                  onClick={() => void loadHistoricalVersion(version.id)}
+                >
+                  <span>Версия {version.version}</span>
+                  <span>{new Date(version.publishedAt).toLocaleString('ru-RU')}</span>
+                </Button>
+              ))}
+            </nav>
+            <section className="portal-editor-version-content">
+              {selectedVersionLoading ? (
+                <div className="portal-editor-loading">
+                  <Spin tip="Загружаем версию..." />
+                </div>
+              ) : selectedVersion ? (
+                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                  <div>
+                    <Title level={4}>Версия {selectedVersion.version}</Title>
+                    <Text type="secondary">
+                      Опубликована {new Date(selectedVersion.publishedAt).toLocaleString('ru-RU')}
+                      {' · '}Автор: {selectedVersion.author}
+                      {' · '}{selectedVersion.questions.length} вопр.
+                    </Text>
+                  </div>
+                  {selectedVersion.questions.map((question, index) => (
+                    <Card
+                      key={`${selectedVersion.id}-${question.id}-${index}`}
+                      size="small"
+                      title={`${index + 1}. ${question.question || 'Вопрос без текста'}`}
+                    >
+                      <Space direction="vertical" size={4}>
+                        {Object.entries(question.options).map(([key, value]) => (
+                          <Text
+                            key={key}
+                            type={question.correct_answer.includes(key) ? 'success' : undefined}
+                          >
+                            {key}. {value}
+                            {question.correct_answer.includes(key) ? ' · верный ответ' : ''}
+                          </Text>
+                        ))}
+                        {question.explanation && (
+                          <Text type="secondary">Пояснение: {question.explanation}</Text>
+                        )}
+                      </Space>
+                    </Card>
+                  ))}
+                </Space>
+              ) : (
+                <Empty description="Выберите версию для просмотра." />
+              )}
+            </section>
+          </div>
+        )}
       </Modal>
     </main>
   )

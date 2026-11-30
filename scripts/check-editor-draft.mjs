@@ -9,7 +9,8 @@ const server = await createServer({
 })
 
 try {
-  const { saveEditorDraft } = await server.ssrLoadModule('/server/editor.ts')
+  const { hasTestAttempts, getRestoredTestStatus, saveEditorDraft } =
+    await server.ssrLoadModule('/server/editor.ts')
   const updates = []
   const collections = new Map()
   const database = {
@@ -71,7 +72,15 @@ try {
   assert.equal(draftUpdate.update.$set.subject, test.subject)
   assert.equal(draftUpdate.update.$set.title, test.title)
 
-  console.log('Editor draft upsert has no conflicting MongoDB update paths: OK')
+  assert.equal(getRestoredTestStatus({ archivedFromStatus: 'published' }), 'published')
+  assert.equal(getRestoredTestStatus({ archivedFromStatus: 'draft' }), 'draft')
+  assert.equal(getRestoredTestStatus({ activeVersionId: 'version-id' }), 'published')
+  assert.equal(getRestoredTestStatus({}), 'draft')
+  assert.equal(hasTestAttempts({ _id: 'test-id', attemptCount: 1 }, new Set()), true)
+  assert.equal(hasTestAttempts({ _id: 'test-id', attemptCount: 0 }, new Set(['test-id'])), true)
+  assert.equal(hasTestAttempts({ _id: 'test-id' }, new Set()), false)
+
+  console.log('Editor draft and test lifecycle invariants: OK')
 } finally {
   await server.close()
 }
