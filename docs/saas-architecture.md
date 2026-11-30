@@ -61,6 +61,7 @@ Every test has a tenant owner and author. Sharing a test bank does not make its 
 - The browser no longer imports JSON test files. The legacy import completed for test bank `edutests-bsu`; Atlas verification confirmed 28 published tests, 510 questions, and 28 versions.
 - The owner has manually checked the local portal flow and reports that it appears to work. Vercel Production network access to Atlas has not been configured or verified.
 - The current importer supports legacy single-select and multi-select questions. Future question formats need a versioned schema and corresponding server-side display/scoring support before import.
+- Automated test infrastructure remains deferred: adopt Vitest and run the test suite plus build in CI on pull requests. Add integration coverage for editor draft creation and MongoDB transactions against a disposable replica set; do not run these writes against Production. Existing `check:*` scripts remain manual checks until then.
 - Identity editing/revocation, additional complex question formats/scoring, and Atlas Production network access remain future work. Do not deploy Production as a protected portal until the migration has been reviewed and Vercel-to-Atlas Production connectivity is verified.
 
 ## Likely data groups
