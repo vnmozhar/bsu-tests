@@ -1020,7 +1020,7 @@ body {
 
 .portal-print-number-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -1055,6 +1055,16 @@ body {
 
 .portal-print-success {
   margin-top: 12px;
+}
+
+@media (min-width: 576px) and (max-width: 900px) {
+  .portal-print-number-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portal-print-number-fields .portal-print-field:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 575px) {

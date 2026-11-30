@@ -8,16 +8,35 @@ import type {
   QuestionSelectionMode,
 } from './test-variants'
 
-const PAGE_BODY_HEIGHT = 440
+const POINTS_PER_MM = 72 / 25.4
+const PAGE_MARGIN = 10 * POINTS_PER_MM
+export const TEST_PDF_PAGE_MARGINS = [
+  PAGE_MARGIN,
+  PAGE_MARGIN,
+  PAGE_MARGIN,
+  PAGE_MARGIN,
+] as const
+const LANDSCAPE_A4_HEIGHT = 595.28
+const PAGE_QUESTION_AREA = LANDSCAPE_A4_HEIGHT -
+  TEST_PDF_PAGE_MARGINS[1] -
+  TEST_PDF_PAGE_MARGINS[3] -
+  47
+const QUESTION_COLUMN_WIDTH =
+  (841.89 - TEST_PDF_PAGE_MARGINS[0] - TEST_PDF_PAGE_MARGINS[2] - 12) / 2
+const MIN_QUESTION_FONT_SIZE = 5.5
+const MAX_QUESTION_FONT_SIZE = 14
+const DEFAULT_QUESTIONS_PER_PAGE = 10
+const ESTIMATE_SAFETY_FACTOR = 1.2
 
-interface NumberedQuestion {
+export interface NumberedQuestion {
   question: PrintQuestion
   number: number
 }
 
-interface PageQuestions {
+export interface PageQuestions {
   left: NumberedQuestion[]
   right: NumberedQuestion[]
+  questionFontSize: number
 }
 
 function lineCount(value: string, charactersPerLine: number): number {
@@ -27,66 +46,162 @@ function lineCount(value: string, charactersPerLine: number): number {
   )
 }
 
-function estimateQuestionHeight(question: PrintQuestion): number {
-  const promptHeight = lineCount(question.question, 70) * 12
+function estimateQuestionHeight(question: PrintQuestion, fontSize: number): number {
+  const promptCharactersPerLine = Math.max(
+    24,
+    Math.floor((QUESTION_COLUMN_WIDTH - 28) / (fontSize * 0.52))
+  )
+  const optionFontSize = fontSize * 0.95
+  const optionCharactersPerLine = Math.max(
+    24,
+    Math.floor((QUESTION_COLUMN_WIDTH - 28) / (optionFontSize * 0.52))
+  )
+  const promptHeight =
+    lineCount(question.question, promptCharactersPerLine) * fontSize * 1.15
+  const instructionHeight = fontSize * 1.6
   const optionsHeight = question.options.reduce(
-    (total, option) => total + lineCount(`${option.label}. ${option.text}`, 64) * 11,
+    (total, option) =>
+      total +
+      lineCount(`${option.label}. ${option.text}`, optionCharactersPerLine) *
+        optionFontSize *
+        1.2 +
+      2,
     0
   )
-  return 36 + promptHeight + optionsHeight
+  return (20 + promptHeight + instructionHeight + optionsHeight) *
+    ESTIMATE_SAFETY_FACTOR
 }
 
-function groupQuestionsIntoPages(questions: PrintQuestion[]): PageQuestions[] {
-  const pages: PageQuestions[] = []
-  let page: PageQuestions = { left: [], right: [] }
-  let leftHeight = 0
-  let rightHeight = 0
-  let activeColumn: 'left' | 'right' = 'left'
+function splitQuestionColumns(
+  questions: PrintQuestion[],
+  fontSize: number
+): { left: PrintQuestion[]; right: PrintQuestion[]; height: number } {
+  if (questions.length === 1) {
+    return {
+      left: questions,
+      right: [],
+      height: estimateQuestionHeight(questions[0], fontSize),
+    }
+  }
 
-  for (const [index, question] of questions.entries()) {
-    const height = estimateQuestionHeight(question) + 12
-    if (height > PAGE_BODY_HEIGHT) {
+  let bestSplit = 1
+  let bestHeight = Number.POSITIVE_INFINITY
+  for (let split = 1; split < questions.length; split += 1) {
+    const leftHeight = questions
+      .slice(0, split)
+      .reduce((total, question) => total + estimateQuestionHeight(question, fontSize), 0)
+    const rightHeight = questions
+      .slice(split)
+      .reduce((total, question) => total + estimateQuestionHeight(question, fontSize), 0)
+    const height = Math.max(leftHeight, rightHeight)
+    if (height < bestHeight) {
+      bestSplit = split
+      bestHeight = height
+    }
+  }
+
+  return {
+    left: questions.slice(0, bestSplit),
+    right: questions.slice(bestSplit),
+    height: bestHeight,
+  }
+}
+
+function getFittingFontSize(
+  questions: PrintQuestion[],
+  questionsPerPage: number
+): { fontSize: number; left: PrintQuestion[]; right: PrintQuestion[] } | null {
+  const preferredFontSize = Math.min(
+    MAX_QUESTION_FONT_SIZE,
+    Math.max(
+      MIN_QUESTION_FONT_SIZE,
+      9.5 * Math.sqrt(DEFAULT_QUESTIONS_PER_PAGE / questionsPerPage)
+    )
+  )
+  const preferredLayout = splitQuestionColumns(questions, preferredFontSize)
+  if (preferredLayout.height <= PAGE_QUESTION_AREA) {
+    return { fontSize: preferredFontSize, ...preferredLayout }
+  }
+
+  const minimumLayout = splitQuestionColumns(questions, MIN_QUESTION_FONT_SIZE)
+  if (minimumLayout.height > PAGE_QUESTION_AREA) return null
+
+  let lower = MIN_QUESTION_FONT_SIZE
+  let upper = preferredFontSize
+  for (let iteration = 0; iteration < 16; iteration += 1) {
+    const midpoint = (lower + upper) / 2
+    if (splitQuestionColumns(questions, midpoint).height <= PAGE_QUESTION_AREA) {
+      lower = midpoint
+    } else {
+      upper = midpoint
+    }
+  }
+  return {
+    fontSize: lower,
+    ...splitQuestionColumns(questions, lower),
+  }
+}
+
+export function groupQuestionsIntoPages(
+  questions: PrintQuestion[],
+  questionsPerPage = DEFAULT_QUESTIONS_PER_PAGE
+): PageQuestions[] {
+  if (!Number.isInteger(questionsPerPage) || questionsPerPage < 1 || questionsPerPage > 30) {
+    throw new Error('Количество вопросов на сторону листа должно быть от 1 до 30.')
+  }
+  const pages: PageQuestions[] = []
+  let nextQuestionIndex = 0
+
+  while (nextQuestionIndex < questions.length) {
+    const maxCount = Math.min(
+      questionsPerPage,
+      questions.length - nextQuestionIndex
+    )
+    let pageCount = maxCount
+    let pageQuestions = questions.slice(nextQuestionIndex, nextQuestionIndex + pageCount)
+    let layout = getFittingFontSize(pageQuestions, questionsPerPage)
+    while (!layout && pageCount > 1) {
+      pageCount -= 1
+      pageQuestions = questions.slice(nextQuestionIndex, nextQuestionIndex + pageCount)
+      layout = getFittingFontSize(pageQuestions, questionsPerPage)
+    }
+    if (!layout) {
       throw new Error(
-        `Вопрос ${index + 1} слишком длинный для одной колонки A4. Сократите текст или варианты ответа.`
+        `Вопрос ${nextQuestionIndex + 1} слишком длинный для одной стороны листа A4. Сократите текст или варианты ответа.`
       )
     }
 
-    if (activeColumn === 'left' && leftHeight + height <= PAGE_BODY_HEIGHT) {
-      page.left.push({ question, number: index + 1 })
-      leftHeight += height
-      continue
-    }
-
-    activeColumn = 'right'
-    if (rightHeight + height <= PAGE_BODY_HEIGHT) {
-      page.right.push({ question, number: index + 1 })
-      rightHeight += height
-      continue
-    }
-
-    pages.push(page)
-    page = { left: [], right: [] }
-    leftHeight = height
-    rightHeight = 0
-    activeColumn = 'left'
-    page.left.push({ question, number: index + 1 })
+    pages.push({
+      left: layout.left.map((question) => ({
+        question,
+        number: nextQuestionIndex + pageQuestions.indexOf(question) + 1,
+      })),
+      right: layout.right.map((question) => ({
+        question,
+        number: nextQuestionIndex + pageQuestions.indexOf(question) + 1,
+      })),
+      questionFontSize: layout.fontSize,
+    })
+    nextQuestionIndex += pageCount
   }
 
-  if (page.left.length > 0 || page.right.length > 0) pages.push(page)
   return pages
 }
 
 function questionCell(
   question: PrintQuestion,
   questionNumber: number,
-  variantCode: string
+  variantCode: string,
+  questionFontSize: number
 ): TableCell {
+  const optionFontSize = questionFontSize * 0.95
   const options: Content[] = question.options.map((option) => ({
     text: [
       { text: `${option.label}. `, bold: true },
       { text: option.text },
     ],
     style: 'option',
+    fontSize: optionFontSize,
   }))
 
   return {
@@ -97,12 +212,14 @@ function questionCell(
           { text: question.question },
         ],
         style: 'question',
+        fontSize: questionFontSize,
       },
       {
         text: question.selection === 'single'
           ? 'Выберите один правильный ответ.'
           : 'Выберите все правильные ответы.',
         style: 'instruction',
+        fontSize: questionFontSize * 0.84,
       },
       ...options,
     ],
@@ -142,12 +259,12 @@ function makeDocument(
     info: { title, subject },
     pageSize: 'A4',
     pageOrientation: 'landscape',
-    pageMargins: [28, 38, 28, 34],
+    pageMargins: [...TEST_PDF_PAGE_MARGINS],
     content,
     footer: (currentPage, pageCount) => ({
       text: `Страница ${currentPage} из ${pageCount}`,
       alignment: 'right',
-      margin: [28, 0, 28, 10],
+      margin: [TEST_PDF_PAGE_MARGINS[0], 0, TEST_PDF_PAGE_MARGINS[2], 0],
       fontSize: 8,
       color: '#64748b',
     }),
@@ -172,12 +289,16 @@ function makeDocument(
   }
 }
 
-function studentDocument(subject: string, variants: PrintVariant[]): TDocumentDefinitions {
+export function createStudentDocument(
+  subject: string,
+  variants: PrintVariant[],
+  questionsPerPage: number
+): TDocumentDefinitions {
   const content: Content[] = []
   let pageNumber = 0
 
   for (const variant of variants) {
-    const pages = groupQuestionsIntoPages(variant.questions)
+    const pages = groupQuestionsIntoPages(variant.questions, questionsPerPage)
     for (const page of pages) {
       content.push({
         columns: [
@@ -197,12 +318,16 @@ function studentDocument(subject: string, variants: PrintVariant[]): TDocumentDe
         columns: [
           {
             stack: page.left.map(({ question, number }) =>
-              borderedQuestion(questionCell(question, number, variant.code))
+              borderedQuestion(
+                questionCell(question, number, variant.code, page.questionFontSize)
+              )
             ),
           },
           {
             stack: page.right.map(({ question, number }) =>
-              borderedQuestion(questionCell(question, number, variant.code))
+              borderedQuestion(
+                questionCell(question, number, variant.code, page.questionFontSize)
+              )
             ),
           },
         ],
@@ -336,9 +461,13 @@ function createPdfBlob(document: TDocumentDefinitions): Promise<Blob> {
 export async function createTestPdfFiles(
   subject: string,
   variants: PrintVariant[],
-  questionSelection: QuestionSelectionMode
+  questionSelection: QuestionSelectionMode,
+  questionsPerPage = DEFAULT_QUESTIONS_PER_PAGE
 ): Promise<TestPdfFiles> {
   if (variants.length === 0) throw new Error('Нет вариантов для создания PDF.')
+  if (!Number.isInteger(questionsPerPage) || questionsPerPage < 1 || questionsPerPage > 30) {
+    throw new Error('Количество вопросов на сторону листа должно быть от 1 до 30.')
+  }
   pdfMake.addVirtualFileSystem(vfsFonts)
   pdfMake.addFonts({
     Roboto: {
@@ -349,7 +478,9 @@ export async function createTestPdfFiles(
     },
   })
 
-  const student = await createPdfBlob(studentDocument(subject, variants))
+  const student = await createPdfBlob(
+    createStudentDocument(subject, variants, questionsPerPage)
+  )
   const answerKey = await createPdfBlob(
     answerKeyDocument(subject, variants, questionSelection)
   )

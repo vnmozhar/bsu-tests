@@ -16,7 +16,7 @@
     "create:identity": "node scripts/create-access-identity.mjs",
     "migrate:tenants": "node scripts/migrate-tenants.mjs",
     "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs && node --experimental-strip-types scripts/check-editor-draft.mjs",
-    "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs"
+    "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs && node scripts/check-test-pdf-layout.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",

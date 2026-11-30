@@ -75,6 +75,7 @@ export default function TestPrintPage({ onBack }: Props) {
   const [subject, setSubject] = useState<string>()
   const [selectedTestIds, setSelectedTestIds] = useState<string[]>([])
   const [questionCount, setQuestionCount] = useState<number>()
+  const [questionsPerPage, setQuestionsPerPage] = useState(10)
   const [variantCount, setVariantCount] = useState(4)
   const [allocationMode, setAllocationMode] = useState<QuestionAllocationMode>('proportional')
   const [manualPercentages, setManualPercentages] = useState<Record<string, number>>({})
@@ -200,7 +201,12 @@ export default function TestPrintPage({ onBack }: Props) {
       }
       const variants = generatePrintVariants(response.tests, settings)
       const { createTestPdfFiles } = await import('../utils/test-pdf')
-      const files = await createTestPdfFiles(subject, variants, questionSelection)
+      const files = await createTestPdfFiles(
+        subject,
+        variants,
+        questionSelection,
+        questionsPerPage
+      )
       setPdfFiles(files)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -328,7 +334,30 @@ export default function TestPrintPage({ onBack }: Props) {
                 style={{ width: '100%' }}
               />
             </label>
+            <label className="portal-print-field">
+              <Text strong>Вопросов на одну сторону листа</Text>
+              <InputNumber
+                aria-label="Вопросов на одну сторону листа"
+                min={1}
+                max={30}
+                precision={0}
+                value={questionsPerPage}
+                onChange={(value) => {
+                  setQuestionsPerPage(value ?? 10)
+                  setPdfFiles(null)
+                }}
+                style={{ width: '100%' }}
+              />
+              <Text type="secondary">
+                От 1 до 30; по умолчанию — 10. Размер шрифта подбирается под заданную плотность. При длинных вопросах или слишком высокой плотности могут добавиться страницы.
+              </Text>
+            </label>
           </div>
+          <Alert
+            type="info"
+            showIcon
+            message="Поля PDF — 10 мм с каждой стороны. Вопросы размещаются в две колонки на листе A4 горизонтально."
+          />
 
           <div className="portal-print-setting">
             <Text strong>Распределение вопросов между выбранными тестами</Text>
