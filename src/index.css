@@ -870,6 +870,120 @@ body {
   overflow-wrap: anywhere;
 }
 
+.portal-print-page {
+  width: min(100%, 1180px);
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.portal-print-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.portal-print-header h2 {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.portal-print-content {
+  display: grid;
+  gap: 14px;
+}
+
+.portal-print-field {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.portal-print-test-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.portal-print-test-picker-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.portal-print-test-list {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+
+.portal-print-test-option {
+  width: 100%;
+  min-width: 0;
+  margin-inline-start: 0 !important;
+  padding: 9px 10px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+}
+
+.portal-print-test-option:hover {
+  border-color: #91caff;
+}
+
+.portal-print-test-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.portal-print-test-meta {
+  color: #777;
+  font-size: 12px;
+}
+
+.portal-print-number-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.portal-print-setting {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.portal-print-manual-weights {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.portal-print-weight-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.portal-print-allocation-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.portal-print-success {
+  margin-top: 12px;
+}
+
 @media (max-width: 575px) {
   .portal-home {
     padding: 76px 14px 20px !important;
@@ -1008,5 +1122,40 @@ body {
   .portal-editor-option-row > .ant-btn {
     grid-column: 2;
     justify-self: start;
+  }
+
+  .portal-print-header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .portal-print-header h2 {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: 22px !important;
+  }
+
+  .portal-print-header > button:first-child {
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .portal-print-header > button:last-child {
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .portal-print-number-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-print-test-picker-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .portal-print-weight-row {
+    grid-template-columns: minmax(0, 1fr) 118px;
+    gap: 8px;
   }
 }

@@ -15,17 +15,20 @@
     "migrate:test-ownership": "node scripts/migrate-test-ownership.mjs",
     "create:identity": "node scripts/create-access-identity.mjs",
     "migrate:tenants": "node scripts/migrate-tenants.mjs",
-    "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs"
+    "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs",
+    "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
     "antd": "^5.22.0",
     "mongodb": "^7.9.1",
+    "pdfmake": "^0.2.20",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@types/pdfmake": "^0.3.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",

@@ -21,6 +21,7 @@ import {
   CopyOutlined,
   DownloadOutlined,
   FileAddOutlined,
+  FilePdfOutlined,
   PlusOutlined,
   SaveOutlined,
   UploadOutlined,
@@ -76,6 +77,7 @@ interface ImportPreview {
 
 interface Props {
   onBack: () => void
+  onOpenPrint: () => void
 }
 
 function getErrorMessage(error: unknown): string {
@@ -298,7 +300,7 @@ function QuestionCard({
   )
 }
 
-export default function TestEditorPage({ onBack }: Props) {
+export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [tests, setTests] = useState<EditorTestSummary[]>([])
   const [activeTest, setActiveTest] = useState<EditorTest | null>(null)
   const [loading, setLoading] = useState(true)
@@ -598,6 +600,13 @@ export default function TestEditorPage({ onBack }: Props) {
               onClick={() => setCreateOpen(true)}
             >
               Новый тест
+            </Button>
+            <Button
+              icon={<FilePdfOutlined />}
+              disabled={isBusy}
+              onClick={onOpenPrint}
+            >
+              Создать PDF варианты
             </Button>
             <Button
               icon={<DownloadOutlined />}

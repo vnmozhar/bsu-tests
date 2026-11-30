@@ -8,6 +8,7 @@ import QuizPage from './pages/QuizPage'
 import ResultsPage from './pages/ResultsPage'
 import AdminPage from './pages/AdminPage'
 import TestEditorPage from './pages/TestEditorPage'
+import TestPrintPage from './pages/TestPrintPage'
 import TenantSelectPage from './pages/TenantSelectPage'
 import type {
   AnswerReview,
@@ -18,7 +19,7 @@ import type {
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
 
-type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor'
+type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print'
 
 type TenantRole = 'learner' | 'editor' | 'admin'
 
@@ -334,7 +335,23 @@ export default function App() {
           (membership.role === 'admin' || membership.role === 'editor')
       ))
   ) {
-    content = <TestEditorPage onBack={() => setView('home')} />
+    content = (
+      <TestEditorPage
+        onBack={() => setView('home')}
+        onOpenPrint={() => setView('print')}
+      />
+    )
+  } else if (
+    view === 'print' &&
+    identity.activeTenantId &&
+    (identity.systemRole === 'superadmin' ||
+      identity.memberships.some(
+        (membership) =>
+          membership.tenantId === identity.activeTenantId &&
+          (membership.role === 'admin' || membership.role === 'editor')
+      ))
+  ) {
+    content = <TestPrintPage onBack={() => setView('editor')} />
   } else if (!identity.activeTenantId) {
     content = (
       <TenantSelectPage
