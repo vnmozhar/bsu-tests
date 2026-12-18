@@ -972,6 +972,12 @@ body {
   min-width: 0;
   display: grid;
   gap: 6px;
+  align-content: start;
+}
+
+.portal-print-field > .ant-input-number,
+.portal-print-field > .ant-select {
+  align-self: start;
 }
 
 .portal-print-test-picker {
@@ -1021,6 +1027,7 @@ body {
 .portal-print-number-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: 16px;
 }
 
