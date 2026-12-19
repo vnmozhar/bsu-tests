@@ -248,29 +248,41 @@ function QuestionCard({
             }}
           />
         </div>
-        <div className="portal-editor-question-type">
-          <Text strong>Тип выбора</Text>
-          <Select<Selection>
-            aria-label={`Тип выбора вопроса ${index + 1}`}
-            value={question.selection}
-            disabled={disabled || (question.type ?? 'multiple_choice') === 'dropdown_group'}
-            options={[
-              { value: 'single', label: 'Один правильный ответ' },
-              { value: 'multiple', label: 'Несколько правильных ответов' },
-            ]}
-            onChange={(selection) =>
-              onChange({
-                ...question,
-                selection,
-                correct_answer:
-                  selection === 'single' ? question.correct_answer.slice(0, 1) : question.correct_answer,
-              })
-            }
-          />
-        </div>
+        {(question.type ?? 'multiple_choice') === 'dropdown_group' ? (
+          <div className="portal-editor-question-type">
+            <Text strong>Тип выбора</Text>
+            <Text type="secondary">Для каждого dropdown выбирается один вариант.</Text>
+          </div>
+        ) : (
+          <div className="portal-editor-question-type">
+            <Text strong>Тип выбора</Text>
+            <Select<Selection>
+              aria-label={`Тип выбора вопроса ${index + 1}`}
+              value={question.selection}
+              disabled={disabled}
+              options={[
+                { value: 'single', label: 'Один правильный ответ' },
+                { value: 'multiple', label: 'Несколько правильных ответов' },
+              ]}
+              onChange={(selection) =>
+                onChange({
+                  ...question,
+                  selection,
+                  correct_answer:
+                    selection === 'single' ? question.correct_answer.slice(0, 1) : question.correct_answer,
+                })
+              }
+            />
+          </div>
+        )}
 
         <div className="portal-editor-options">
           <Text strong>Варианты ответа</Text>
+          {(question.type ?? 'multiple_choice') === 'dropdown_group' && (
+            <Text type="secondary">
+              Это общий пул вариантов. Ниже каждый dropdown может использовать часть этих вариантов.
+            </Text>
+          )}
           {entries.map(([key, value]) => (
             <div className="portal-editor-option-row" key={`${question.id}-${key}`}>
               <Input
@@ -320,47 +332,60 @@ function QuestionCard({
         </div>
 
         {(question.type ?? 'multiple_choice') === 'dropdown_group' && (
-          <div>
+          <div className="portal-editor-dropdown-group">
             <Text strong>Подвопросы и dropdown</Text>
+            <Text type="secondary">
+              Ниже настройте отдельный dropdown для каждого подвопроса. Варианты можно назначить нескольким dropdown; один вариант может быть выбран для разных строк.
+            </Text>
             <Space direction="vertical" size={12} style={{ width: '100%', marginTop: 8 }}>
               {(question.dropdowns ?? []).map((dropdown, dropdownIndex) => (
                 <Card size="small" key={dropdown.id}>
-                  <Space direction="vertical" style={{ width: '100%' }}>
-                    <Input
-                      value={dropdown.prompt}
-                      disabled={disabled}
-                      placeholder={`Подвопрос ${dropdownIndex + 1}`}
-                      onChange={(event) => {
-                        const dropdowns = [...(question.dropdowns ?? [])]
-                        dropdowns[dropdownIndex] = { ...dropdown, prompt: event.target.value }
-                        onChange({ ...question, dropdowns })
-                      }}
-                    />
-                    <Select
-                      mode="multiple"
-                      style={{ width: '100%' }}
-                      value={dropdown.optionKeys}
-                      disabled={disabled}
-                      placeholder="Варианты для этого dropdown"
-                      options={entries.map(([key, text]) => ({ value: key, label: `${key}: ${text}` }))}
-                      onChange={(optionKeys) => {
-                        const dropdowns = [...(question.dropdowns ?? [])]
-                        dropdowns[dropdownIndex] = { ...dropdown, optionKeys }
-                        onChange({ ...question, dropdowns })
-                      }}
-                    />
-                    <Select
-                      style={{ width: '100%' }}
-                      value={question.correct_answer[dropdownIndex] || undefined}
-                      disabled={disabled}
-                      placeholder="Правильный вариант"
-                      options={dropdown.optionKeys.map((key) => ({ value: key, label: `${key}: ${question.options[key] ?? ''}` }))}
-                      onChange={(value) => {
-                        const correctAnswer = [...question.correct_answer]
-                        correctAnswer[dropdownIndex] = value
-                        onChange({ ...question, correct_answer: correctAnswer })
-                      }}
-                    />
+                  <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                    <Text strong>Dropdown {dropdownIndex + 1}</Text>
+                    <label className="portal-editor-dropdown-field">
+                      <Text>Текст подвопроса</Text>
+                      <Input
+                        value={dropdown.prompt}
+                        disabled={disabled}
+                        placeholder={`Например: «Столица Франции»`}
+                        onChange={(event) => {
+                          const dropdowns = [...(question.dropdowns ?? [])]
+                          dropdowns[dropdownIndex] = { ...dropdown, prompt: event.target.value }
+                          onChange({ ...question, dropdowns })
+                        }}
+                      />
+                    </label>
+                    <label className="portal-editor-dropdown-field">
+                      <Text>Варианты для этого dropdown</Text>
+                      <Select
+                        mode="multiple"
+                        style={{ width: '100%' }}
+                        value={dropdown.optionKeys}
+                        disabled={disabled}
+                        placeholder="Выберите минимум два варианта"
+                        options={entries.map(([key, text]) => ({ value: key, label: `${key}: ${text}` }))}
+                        onChange={(optionKeys) => {
+                          const dropdowns = [...(question.dropdowns ?? [])]
+                          dropdowns[dropdownIndex] = { ...dropdown, optionKeys }
+                          onChange({ ...question, dropdowns })
+                        }}
+                      />
+                    </label>
+                    <label className="portal-editor-dropdown-field">
+                      <Text>Правильный вариант для этого dropdown</Text>
+                      <Select
+                        style={{ width: '100%' }}
+                        value={question.correct_answer[dropdownIndex] || undefined}
+                        disabled={disabled || dropdown.optionKeys.length === 0}
+                        placeholder="Выберите правильный вариант"
+                        options={dropdown.optionKeys.map((key) => ({ value: key, label: `${key}: ${question.options[key] ?? ''}` }))}
+                        onChange={(value) => {
+                          const correctAnswer = [...question.correct_answer]
+                          correctAnswer[dropdownIndex] = value
+                          onChange({ ...question, correct_answer: correctAnswer })
+                        }}
+                      />
+                    </label>
                   </Space>
                 </Card>
               ))}

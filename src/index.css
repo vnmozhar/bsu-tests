@@ -897,6 +897,17 @@ body {
   gap: 8px;
 }
 
+.portal-editor-dropdown-group {
+  display: grid;
+  gap: 6px;
+}
+
+.portal-editor-dropdown-field {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
 .portal-editor-option-row {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr) auto;
