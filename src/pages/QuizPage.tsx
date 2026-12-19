@@ -399,7 +399,7 @@ export default function QuizPage({
                         placeholder="Выберите вариант"
                         options={(dropdownOptionOrders[dropdown.id] ?? dropdown.optionKeys).map((key) => ({
                           value: key,
-                          label: currentQuestion.options[key] ?? key,
+                          label: `${key}. ${currentQuestion.options[key] ?? key}`,
                         }))}
                         onChange={(value) => {
                           const next = (currentQuestion.dropdowns ?? []).map((_, index) => (
@@ -453,9 +453,20 @@ export default function QuizPage({
                     className="portal-feedback"
                     type={currentReview.isCorrect ? 'success' : 'error'}
                     showIcon
-                    message={currentReview.isCorrect
-                      ? 'Верно! Молодец.'
-                      : `Неверно. Правильный ответ: ${currentReview.correctAnswer.join(', ') || 'не установлен'}`}
+                    message={
+                      currentQuestion.type === 'dropdown_group'
+                        ? currentReview.isCorrect
+                          ? 'Верно! Молодец.'
+                          : `Неверно. Правильные варианты: ${(currentReview.dropdowns ?? []).map(
+                              (_dropdown, index) =>
+                                `${index + 1}: ${currentReview.correctAnswer[index]}. ${
+                                  currentQuestion.options[currentReview.correctAnswer[index]] ?? ''
+                                }`
+                            ).join('; ') || 'не установлены'}`
+                        : currentReview.isCorrect
+                          ? 'Верно! Молодец.'
+                          : `Неверно. Правильный ответ: ${currentReview.correctAnswer.join(', ') || 'не установлен'}`
+                    }
                   />
                   {currentReview.explanation && (
                     <div className="portal-answer-panel">
