@@ -126,10 +126,21 @@ export default async function handler(
 
       const key = `${reference.testId}:${reference.questionId}`
       const answer = answersByRef.get(key) ?? []
-      if (
-        (question.selection === 'single' && answer.length > 1) ||
-        answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option))
-      ) {
+      const dropdownCount = question.type === 'dropdown_group' ? question.dropdowns?.length ?? 0 : 0
+      const invalidDropdownAnswer =
+        question.type === 'dropdown_group' &&
+        (
+          answer.length !== dropdownCount ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option)) ||
+          (question.dropdowns ?? []).some((dropdown, index) => !dropdown.optionKeys.includes(answer[index]))
+        )
+      const invalidChoiceAnswer =
+        question.type !== 'dropdown_group' &&
+        (
+          (question.selection === 'single' && answer.length > 1) ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option))
+        )
+      if (invalidDropdownAnswer || invalidChoiceAnswer) {
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }

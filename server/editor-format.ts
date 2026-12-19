@@ -96,17 +96,24 @@ function validateQuestions(
       }
       const dropdownIds = new Set<string>()
       dropdowns = item.dropdowns.map((dropdown, dropdownIndex) => {
+        if (!isRecord(dropdown)) {
+          throw new Error(`${location}: dropdown subquestion ${dropdownIndex + 1} must be an object.`)
+        }
+        if (typeof dropdown.id !== 'string' || !dropdown.id) {
+          throw new Error(`${location}: dropdown subquestion ${dropdownIndex + 1} has no valid id.`)
+        }
+        if (typeof dropdown.prompt !== 'string' || !dropdown.prompt.trim()) {
+          throw new Error(`${location}: dropdown subquestion ${dropdownIndex + 1} has no prompt.`)
+        }
+        if (!Array.isArray(dropdown.optionKeys) || dropdown.optionKeys.length < 1) {
+          throw new Error(`${location}: dropdown subquestion ${dropdownIndex + 1} needs at least 1 option.`)
+        }
         if (
-          !isRecord(dropdown) ||
-          typeof dropdown.id !== 'string' ||
-          !dropdown.id ||
-          typeof dropdown.prompt !== 'string' ||
-          !dropdown.prompt.trim() ||
-          !Array.isArray(dropdown.optionKeys) ||
-          dropdown.optionKeys.length < 2 ||
-          dropdown.optionKeys.some((key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, key))
+          dropdown.optionKeys.some(
+            (key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, key)
+          )
         ) {
-          throw new Error(`${location}: invalid dropdown subquestion ${dropdownIndex + 1}.`)
+          throw new Error(`${location}: dropdown subquestion ${dropdownIndex + 1} references an unknown option.`)
         }
         if (dropdownIds.has(dropdown.id)) {
           throw new Error(`${location}: dropdown subquestion IDs must be unique.`)
@@ -123,6 +130,14 @@ function validateQuestions(
         item.correct_answer.some((answer) => typeof answer !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, answer))
       ) {
         throw new Error(`${location}: dropdown correct answers must match subquestions and option keys.`)
+      }
+      if (
+        dropdowns.some(
+          (dropdown, dropdownIndex) =>
+            !dropdown.optionKeys.includes((item.correct_answer as unknown[])[dropdownIndex] as string)
+        )
+      ) {
+        throw new Error(`${location}: dropdown correct answers must belong to their subquestion options.`)
       }
     } else {
       if (item.selection === 'single' && item.correct_answer.length > 1) {

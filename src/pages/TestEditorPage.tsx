@@ -237,8 +237,8 @@ function QuestionCard({
                   type,
                   selection: 'single',
                   dropdowns: question.dropdowns?.length ? question.dropdowns : [
-                    { id: 'field_1', prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
-                    { id: 'field_2', prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
+                    { id: 'field_1', prompt: 'Подвопрос 1', optionKeys: Object.keys(question.options).slice(0, 2) },
+                    { id: 'field_2', prompt: 'Подвопрос 2', optionKeys: Object.keys(question.options).slice(0, 2) },
                   ],
                   correct_answer: [],
                 })
@@ -373,7 +373,7 @@ function QuestionCard({
                     ...question,
                     dropdowns: [
                       ...dropdowns,
-                      { id: `field_${dropdowns.length + 1}`, prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
+                        { id: `field_${dropdowns.length + 1}`, prompt: `Подвопрос ${dropdowns.length + 1}`, optionKeys: Object.keys(question.options).slice(0, 2) },
                     ],
                   })
                 }}
@@ -1128,13 +1128,21 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                 <div className="portal-editor-metadata">
                   <label>
                     <Text strong>Предмет</Text>
-                    <Input
+                    <Select
                       aria-label="Предмет теста"
-                      value={activeTest.subject}
+                      value={activeTest.subject || undefined}
                       disabled={isBusy}
-                      maxLength={120}
-                      onChange={(event) =>
-                        setActiveTest({ ...activeTest, subject: event.target.value })
+                      mode="tags"
+                      maxCount={1}
+                      showSearch
+                      optionFilterProp="label"
+                      placeholder="Выберите предмет или введите новый"
+                      options={subjects.map((subject) => ({ value: subject, label: subject }))}
+                      onChange={(values) =>
+                        setActiveTest({
+                          ...activeTest,
+                          subject: Array.isArray(values) ? values[0] ?? '' : String(values),
+                        })
                       }
                     />
                   </label>
@@ -1227,12 +1235,17 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         <Space direction="vertical" style={{ width: '100%' }}>
           <label>
             <Text strong>Предмет</Text>
-            <Input
+            <Select
               aria-label="Предмет нового теста"
-              value={newSubject}
+              value={newSubject || undefined}
               disabled={saving}
-              maxLength={120}
-              onChange={(event) => setNewSubject(event.target.value)}
+              mode="tags"
+              maxCount={1}
+              showSearch
+              optionFilterProp="label"
+              placeholder="Выберите предмет или введите новый"
+              options={subjects.map((subject) => ({ value: subject, label: subject }))}
+              onChange={(values) => setNewSubject(Array.isArray(values) ? values[0] ?? '' : String(values))}
             />
           </label>
           <label>

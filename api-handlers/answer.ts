@@ -108,7 +108,17 @@ export default async function handler(
       sendJson(response, 503, { status: 'question_unavailable' })
       return
     }
-    if (
+    const dropdownCount = question.type === 'dropdown_group' ? question.dropdowns?.length ?? 0 : 0
+    if (question.type === 'dropdown_group') {
+      if (
+        answer.length !== dropdownCount ||
+        answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key)) ||
+        (question.dropdowns ?? []).some((dropdown, index) => !dropdown.optionKeys.includes(answer[index]))
+      ) {
+        sendJson(response, 400, { status: 'invalid_answer' })
+        return
+      }
+    } else if (
       (question.selection === 'single' && answer.length > 1) ||
       answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key))
     ) {

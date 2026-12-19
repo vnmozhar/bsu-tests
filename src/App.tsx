@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, ConfigProvider, Spin, message } from 'antd'
 import HomePage from './pages/HomePage'
 import LearnPage from './pages/LearnPage'
@@ -136,36 +136,32 @@ export default function App() {
     return () => window.removeEventListener('portal:session-expired', handleExpiredSession)
   }, [])
 
-  useEffect(() => {
+  const loadCatalog = useCallback(async () => {
     if (!identity || !identity.activeTenantId) {
       setSources([])
       setCatalogLoading(false)
       return
     }
 
-    let active = true
     setCatalogLoading(true)
     setCatalogError('')
-    apiRequest<CatalogResponse>('/api/catalog')
-      .then((response) => {
-        if (active) setSources(response.sources)
-      })
-      .catch((error: unknown) => {
-        if (!active) return
-        setCatalogError(getCatalogError(error))
-        if (error instanceof ApiError && error.statusCode === 401) {
-          setAuthError('Сессия истекла. Войдите в портал ещё раз.')
-          setIdentity(null)
-        }
-      })
-      .finally(() => {
-        if (active) setCatalogLoading(false)
-      })
-
-    return () => {
-      active = false
+    try {
+      const response = await apiRequest<CatalogResponse>('/api/catalog')
+      setSources(response.sources)
+    } catch (error: unknown) {
+      setCatalogError(getCatalogError(error))
+      if (error instanceof ApiError && error.statusCode === 401) {
+        setAuthError('Сессия истекла. Войдите в портал ещё раз.')
+        setIdentity(null)
+      }
+    } finally {
+      setCatalogLoading(false)
     }
   }, [identity])
+
+  useEffect(() => {
+    if (view === 'home') void loadCatalog()
+  }, [loadCatalog, view])
 
   const handleLogin = async (identifier: string, accessKey: string) => {
     const response = await apiRequest<LoginResponse>('/api/auth/login', {
@@ -239,6 +235,7 @@ export default function App() {
       setAttemptId(null)
     }
     setView('home')
+    void loadCatalog()
   }
 
   const handleStart = async (
