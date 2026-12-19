@@ -38,6 +38,7 @@ const { Paragraph, Text, Title } = Typography
 const { TextArea } = Input
 
 type Selection = 'single' | 'multiple'
+type QuestionType = 'multiple_choice' | 'dropdown_group'
 type ImportFormat = 'json' | 'csv'
 type TestStatus = 'draft' | 'published' | 'archived'
 type TestListMode = 'active' | 'archived'
@@ -49,6 +50,8 @@ interface EditorQuestion {
   options: Record<string, string>
   correct_answer: string[]
   explanation: string
+  type?: QuestionType
+  dropdowns?: Array<{ id: string; prompt: string; optionKeys: string[] }>
 }
 
 function formatUpdatedAt(value: string): string {
@@ -218,11 +221,39 @@ function QuestionCard({
           onChange={(event) => onChange({ ...question, question: event.target.value })}
         />
         <div className="portal-editor-question-type">
+          <Text strong>Тип вопроса</Text>
+          <Select<QuestionType>
+            aria-label={`Тип вопроса ${index + 1}`}
+            value={question.type ?? 'multiple_choice'}
+            disabled={disabled}
+            options={[
+              { value: 'multiple_choice', label: 'Обычный выбор ответа' },
+              { value: 'dropdown_group', label: 'Несколько dropdown в одном вопросе' },
+            ]}
+            onChange={(type) => {
+              if (type === 'dropdown_group') {
+                onChange({
+                  ...question,
+                  type,
+                  selection: 'single',
+                  dropdowns: question.dropdowns?.length ? question.dropdowns : [
+                    { id: 'field_1', prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
+                    { id: 'field_2', prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
+                  ],
+                  correct_answer: [],
+                })
+              } else {
+                onChange({ ...question, type, dropdowns: undefined })
+              }
+            }}
+          />
+        </div>
+        <div className="portal-editor-question-type">
           <Text strong>Тип выбора</Text>
           <Select<Selection>
             aria-label={`Тип выбора вопроса ${index + 1}`}
             value={question.selection}
-            disabled={disabled}
+            disabled={disabled || (question.type ?? 'multiple_choice') === 'dropdown_group'}
             options={[
               { value: 'single', label: 'Один правильный ответ' },
               { value: 'multiple', label: 'Несколько правильных ответов' },
@@ -288,7 +319,72 @@ function QuestionCard({
           </Button>
         </div>
 
-        <div>
+        {(question.type ?? 'multiple_choice') === 'dropdown_group' && (
+          <div>
+            <Text strong>Подвопросы и dropdown</Text>
+            <Space direction="vertical" size={12} style={{ width: '100%', marginTop: 8 }}>
+              {(question.dropdowns ?? []).map((dropdown, dropdownIndex) => (
+                <Card size="small" key={dropdown.id}>
+                  <Space direction="vertical" style={{ width: '100%' }}>
+                    <Input
+                      value={dropdown.prompt}
+                      disabled={disabled}
+                      placeholder={`Подвопрос ${dropdownIndex + 1}`}
+                      onChange={(event) => {
+                        const dropdowns = [...(question.dropdowns ?? [])]
+                        dropdowns[dropdownIndex] = { ...dropdown, prompt: event.target.value }
+                        onChange({ ...question, dropdowns })
+                      }}
+                    />
+                    <Select
+                      mode="multiple"
+                      style={{ width: '100%' }}
+                      value={dropdown.optionKeys}
+                      disabled={disabled}
+                      placeholder="Варианты для этого dropdown"
+                      options={entries.map(([key, text]) => ({ value: key, label: `${key}: ${text}` }))}
+                      onChange={(optionKeys) => {
+                        const dropdowns = [...(question.dropdowns ?? [])]
+                        dropdowns[dropdownIndex] = { ...dropdown, optionKeys }
+                        onChange({ ...question, dropdowns })
+                      }}
+                    />
+                    <Select
+                      style={{ width: '100%' }}
+                      value={question.correct_answer[dropdownIndex] || undefined}
+                      disabled={disabled}
+                      placeholder="Правильный вариант"
+                      options={dropdown.optionKeys.map((key) => ({ value: key, label: `${key}: ${question.options[key] ?? ''}` }))}
+                      onChange={(value) => {
+                        const correctAnswer = [...question.correct_answer]
+                        correctAnswer[dropdownIndex] = value
+                        onChange({ ...question, correct_answer: correctAnswer })
+                      }}
+                    />
+                  </Space>
+                </Card>
+              ))}
+              <Button
+                icon={<PlusOutlined />}
+                disabled={disabled}
+                onClick={() => {
+                  const dropdowns = question.dropdowns ?? []
+                  onChange({
+                    ...question,
+                    dropdowns: [
+                      ...dropdowns,
+                      { id: `field_${dropdowns.length + 1}`, prompt: '', optionKeys: Object.keys(question.options).slice(0, 2) },
+                    ],
+                  })
+                }}
+              >
+                Добавить dropdown
+              </Button>
+            </Space>
+          </div>
+        )}
+
+        {(question.type ?? 'multiple_choice') !== 'dropdown_group' && <div>
           <Text strong>Правильный ответ</Text>
           <div className="portal-editor-answer-choice">
             {question.selection === 'single' ? (
@@ -318,7 +414,7 @@ function QuestionCard({
               />
             )}
           </div>
-        </div>
+        </div>}
 
         <div>
           <Text strong>Пояснение</Text>
@@ -750,6 +846,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
           options: { A: '', B: '' },
           correct_answer: [],
           explanation: '',
+          type: 'multiple_choice',
         },
       ],
     })

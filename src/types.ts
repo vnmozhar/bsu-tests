@@ -1,5 +1,12 @@
 export type FeedbackMode = 'live' | 'end'
 export type QuestionSelection = 'single' | 'multiple'
+export type QuestionType = 'multiple_choice' | 'dropdown_group'
+
+export interface DropdownSubquestion {
+  id: string
+  prompt: string
+  optionKeys: string[]
+}
 
 export interface Question {
   testId: string
@@ -7,6 +14,8 @@ export interface Question {
   question: string
   selection: QuestionSelection
   options: Record<string, string>
+  type?: QuestionType
+  dropdowns?: DropdownSubquestion[]
 }
 
 export interface AnswerReview extends Question {

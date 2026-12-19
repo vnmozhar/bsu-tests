@@ -84,18 +84,60 @@ function validateQuestions(
       throw new Error(`${location}: expected 2-26 valid options with short keys.`)
     }
 
-    if (item.selection === 'single' && item.correct_answer.length > 1) {
-      throw new Error(`${location}: a single-select question has multiple correct answers.`)
+    const type = item.type === undefined ? 'multiple_choice' : item.type
+    if (type !== 'multiple_choice' && type !== 'dropdown_group') {
+      throw new Error(`${location}: unsupported question type.`)
     }
-    if (
-      new Set(item.correct_answer).size !== item.correct_answer.length ||
-      item.correct_answer.some(
-        (answer) =>
-          typeof answer !== 'string' ||
-          !Object.prototype.hasOwnProperty.call(item.options, answer)
-      )
-    ) {
-      throw new Error(`${location}: answer keys must reference unique option keys.`)
+
+    let dropdowns: LegacyQuestion['dropdowns']
+    if (type === 'dropdown_group') {
+      if (!Array.isArray(item.dropdowns) || item.dropdowns.length < 2 || item.dropdowns.length > 26) {
+        throw new Error(`${location}: dropdown_group needs 2-26 subquestions.`)
+      }
+      const dropdownIds = new Set<string>()
+      dropdowns = item.dropdowns.map((dropdown, dropdownIndex) => {
+        if (
+          !isRecord(dropdown) ||
+          typeof dropdown.id !== 'string' ||
+          !dropdown.id ||
+          typeof dropdown.prompt !== 'string' ||
+          !dropdown.prompt.trim() ||
+          !Array.isArray(dropdown.optionKeys) ||
+          dropdown.optionKeys.length < 2 ||
+          dropdown.optionKeys.some((key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, key))
+        ) {
+          throw new Error(`${location}: invalid dropdown subquestion ${dropdownIndex + 1}.`)
+        }
+        if (dropdownIds.has(dropdown.id)) {
+          throw new Error(`${location}: dropdown subquestion IDs must be unique.`)
+        }
+        dropdownIds.add(dropdown.id)
+        return {
+          id: dropdown.id,
+          prompt: dropdown.prompt,
+          optionKeys: dropdown.optionKeys as string[],
+        }
+      })
+      if (
+        item.correct_answer.length !== dropdowns.length ||
+        item.correct_answer.some((answer) => typeof answer !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, answer))
+      ) {
+        throw new Error(`${location}: dropdown correct answers must match subquestions and option keys.`)
+      }
+    } else {
+      if (item.selection === 'single' && item.correct_answer.length > 1) {
+        throw new Error(`${location}: a single-select question has multiple correct answers.`)
+      }
+      if (
+        new Set(item.correct_answer).size !== item.correct_answer.length ||
+        item.correct_answer.some(
+          (answer) =>
+            typeof answer !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(item.options, answer)
+        )
+      ) {
+        throw new Error(`${location}: answer keys must reference unique option keys.`)
+      }
     }
 
     return {
@@ -105,6 +147,8 @@ function validateQuestions(
       options: Object.fromEntries(optionEntries) as Record<string, string>,
       correct_answer: item.correct_answer as string[],
       explanation: item.explanation,
+      type: type as LegacyQuestion['type'],
+      ...(dropdowns ? { dropdowns } : {}),
     }
   })
 }

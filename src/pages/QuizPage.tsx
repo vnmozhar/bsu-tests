@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Button,
@@ -10,6 +10,7 @@ import {
   Progress,
   Radio,
   Row,
+  Select,
   Space,
   Tag,
   Typography,
@@ -35,6 +36,16 @@ type Answers = Record<string, string[]>
 
 function getQuestionKey(question: Question): string {
   return `${question.testId}:${question.id}`
+}
+
+function isQuestionAnswered(question: Question, answer: string[] | undefined): boolean {
+  if (!answer) return false
+  if (question.type === 'dropdown_group') {
+    return (question.dropdowns?.length ?? 0) > 0 &&
+      answer.length === question.dropdowns?.length &&
+      answer.every((value) => !!value)
+  }
+  return answer.length > 0
 }
 
 interface Props {
@@ -100,7 +111,7 @@ export default function QuizPage({
   const currentAnswer = answers[currentKey] ?? []
   const currentReview = reviews[currentKey]
   const currentFlagged = flaggedQuestions.has(currentKey)
-  const answeredCount = Object.values(answers).filter((answer) => answer.length > 0).length
+  const answeredCount = questions.filter((question) => isQuestionAnswered(question, answers[getQuestionKey(question)])).length
   const allAnswered = answeredCount === questions.length
   const progressPercent = Math.round((answeredCount / questions.length) * 100)
   const timerRatio = timeLeft / secondsPerQuestion
@@ -108,6 +119,17 @@ export default function QuizPage({
     timerRatio > 0.5 ? '#52c41a' : timerRatio > 0.25 ? '#fa8c16' : '#ff4d4f'
   const actionPending = checking || submitting || leaving
   const showFeedback = feedbackMode === 'live' && !!currentReview
+  const dropdownOptionOrders = useMemo(() => {
+    if (currentQuestion.type !== 'dropdown_group') return {}
+    return Object.fromEntries((currentQuestion.dropdowns ?? []).map((dropdown) => {
+      const keys = [...dropdown.optionKeys]
+      for (let index = keys.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1))
+        ;[keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]]
+      }
+      return [dropdown.id, keys]
+    }))
+  }, [currentQuestion])
 
   const handleAnswer = (value: string[]) => {
     if (actionPending || (feedbackMode === 'live' && currentReview)) return
@@ -120,7 +142,7 @@ export default function QuizPage({
   }
 
   const handleCheck = async () => {
-    if (currentAnswer.length === 0 || actionPending) return
+    if (!isQuestionAnswered(currentQuestion, currentAnswer) || actionPending) return
     setChecking(true)
     setActionError('')
     try {
@@ -173,7 +195,7 @@ export default function QuizPage({
           const answer = answers[key]
           const review = reviews[key]
           const isCurrent = index === currentIndex
-          const isAnswered = !!answer?.length
+          const isAnswered = isQuestionAnswered(question, answer)
           const background = isCurrent
             ? '#1677ff'
             : feedbackMode === 'live' && review
@@ -226,7 +248,7 @@ export default function QuizPage({
         Вопрос {currentIndex + 1}
       </Text>
       <div style={{ marginTop: 8 }}>
-        {currentAnswer.length > 0 ? (
+        {isQuestionAnswered(currentQuestion, currentAnswer) ? (
           <Tag color="success" icon={<CheckCircleFilled />} style={{ fontSize: 11 }}>
             Отвечено
           </Tag>
@@ -365,6 +387,32 @@ export default function QuizPage({
                   {currentQuestion.question}
                 </Paragraph>
               </div>
+              {currentQuestion.type === 'dropdown_group' ? (
+                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                  {(currentQuestion.dropdowns ?? []).map((dropdown, dropdownIndex) => (
+                    <div key={dropdown.id}>
+                      <Text strong>{dropdownIndex + 1}. {dropdown.prompt}</Text>
+                      <Select
+                        style={{ width: '100%', marginTop: 6 }}
+                        value={currentAnswer[dropdownIndex] || undefined}
+                        disabled={actionPending || showFeedback}
+                        placeholder="Выберите вариант"
+                        options={(dropdownOptionOrders[dropdown.id] ?? dropdown.optionKeys).map((key) => ({
+                          value: key,
+                          label: currentQuestion.options[key] ?? key,
+                        }))}
+                        onChange={(value) => {
+                          const next = (currentQuestion.dropdowns ?? []).map((_, index) => (
+                            index === dropdownIndex ? value : (currentAnswer[index] ?? '')
+                          ))
+                          handleAnswer(next)
+                        }}
+                      />
+                    </div>
+                  ))}
+                </Space>
+              ) : (
+                <>
               <Text type="secondary" className="portal-quiz-select-hint">
                 {currentQuestion.selection === 'multiple'
                   ? 'Выберите все подходящие:'
@@ -395,6 +443,8 @@ export default function QuizPage({
                     {optionItems}
                   </Space>
                 </Radio.Group>
+              )}
+                </>
               )}
 
               {showFeedback && currentReview && (
@@ -436,7 +486,7 @@ export default function QuizPage({
                     type="primary"
                     icon={<CheckOutlined />}
                     loading={checking}
-                    disabled={currentAnswer.length === 0 || submitting || leaving}
+                    disabled={!isQuestionAnswered(currentQuestion, currentAnswer) || submitting || leaving}
                     onClick={() => void handleCheck()}
                   >
                     Проверить

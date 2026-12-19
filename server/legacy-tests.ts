@@ -1,6 +1,13 @@
 import type { Db } from 'mongodb'
 
 export type LegacySelection = 'single' | 'multiple'
+export type LegacyQuestionType = 'multiple_choice' | 'dropdown_group'
+
+export interface DropdownSubquestion {
+  id: string
+  prompt: string
+  optionKeys: string[]
+}
 
 export interface LegacyQuestion {
   id: number
@@ -9,6 +16,8 @@ export interface LegacyQuestion {
   options: Record<string, string>
   correct_answer: string[]
   explanation: string
+  type?: LegacyQuestionType
+  dropdowns?: DropdownSubquestion[]
 }
 
 export interface TestDocument {
@@ -63,6 +72,8 @@ export interface PublicQuestion {
   question: string
   selection: LegacySelection
   options: Record<string, string>
+  type?: LegacyQuestionType
+  dropdowns?: DropdownSubquestion[]
 }
 
 export interface AnswerReview extends PublicQuestion {
@@ -88,6 +99,8 @@ export function getPublicQuestion(reference: QuestionReference): PublicQuestion 
     question: question.question,
     selection: question.selection,
     options: question.options,
+    type: question.type ?? 'multiple_choice',
+    dropdowns: question.type === 'dropdown_group' ? question.dropdowns : undefined,
   }
 }
 
@@ -95,9 +108,16 @@ export function reviewAnswer(
   reference: QuestionReference,
   answer: string[]
 ): AnswerReview {
-  const correctAnswer = reference.question.correct_answer
-  const normalizedAnswer = [...answer].sort()
-  const normalizedCorrect = [...correctAnswer].sort()
+  const question = reference.question
+  const correctAnswer = question.type === 'dropdown_group'
+    ? (question.dropdowns ?? []).map((dropdown) => {
+        const index = (question.dropdowns ?? []).findIndex((item) => item.id === dropdown.id)
+        return question.correct_answer[index] ?? ''
+      })
+    : question.correct_answer
+  const isDropdownGroup = question.type === 'dropdown_group'
+  const normalizedAnswer = isDropdownGroup ? answer : [...answer].sort()
+  const normalizedCorrect = isDropdownGroup ? correctAnswer : [...correctAnswer].sort()
 
   return {
     ...getPublicQuestion(reference),

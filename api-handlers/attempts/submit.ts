@@ -97,10 +97,6 @@ export default async function handler(
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }
-      if (new Set(submitted.answer).size !== submitted.answer.length) {
-        sendJson(response, 400, { status: 'invalid_answer' })
-        return
-      }
       answersByRef.set(key, submitted.answer)
     }
 

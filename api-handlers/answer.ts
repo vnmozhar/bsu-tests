@@ -92,10 +92,6 @@ export default async function handler(
     }
 
     const answer = (body.answer as string[] | undefined) ?? []
-    if (new Set(answer).size !== answer.length) {
-      sendJson(response, 400, { status: 'invalid_answer' })
-      return
-    }
     if (!versionId) {
       sendJson(response, 404, { status: 'not_found' })
       return
