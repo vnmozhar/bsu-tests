@@ -574,7 +574,7 @@ function QuestionCard({
           </div>
         )}
 
-        {(question.type ?? 'multiple_choice') !== 'dropdown_group' && <div>
+        {(question.type ?? 'multiple_choice') === 'multiple_choice' && <div>
           <Text strong>Правильный ответ</Text>
           <div className="portal-editor-answer-choice">
             {question.selection === 'single' ? (
