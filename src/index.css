@@ -908,6 +908,46 @@ body {
   gap: 5px;
 }
 
+.portal-editor-cloze {
+  display: grid;
+  gap: 8px;
+}
+
+.portal-editor-cloze-preview {
+  padding: 10px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  line-height: 2;
+}
+
+.portal-editor-cloze-preview-blank {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 0 6px;
+  color: #1677ff;
+  background: #e6f4ff;
+  border-radius: 4px;
+}
+
+.portal-editor-cloze-blank-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.portal-quiz-cloze {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 6px;
+  line-height: 2.2;
+}
+
+.portal-quiz-cloze-select {
+  vertical-align: middle;
+}
+
 .portal-editor-option-row {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr) auto;

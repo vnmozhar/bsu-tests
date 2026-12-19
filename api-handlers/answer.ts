@@ -118,6 +118,16 @@ export default async function handler(
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }
+    } else if (question.type === 'cloze') {
+      const blanks = [...(question.cloze?.blanks ?? [])].sort((a, b) => a.start - b.start)
+      if (
+        answer.length !== blanks.length ||
+        answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key)) ||
+        blanks.some((blank, index) => !blank.optionKeys.includes(answer[index]))
+      ) {
+        sendJson(response, 400, { status: 'invalid_answer' })
+        return
+      }
     } else if (
       (question.selection === 'single' && answer.length > 1) ||
       answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key))

@@ -1,12 +1,24 @@
 import type { Db } from 'mongodb'
 
 export type LegacySelection = 'single' | 'multiple'
-export type LegacyQuestionType = 'multiple_choice' | 'dropdown_group'
+export type LegacyQuestionType = 'multiple_choice' | 'dropdown_group' | 'cloze'
 
 export interface DropdownSubquestion {
   id: string
   prompt: string
   optionKeys: string[]
+}
+
+export interface ClozeBlank {
+  id: string
+  start: number
+  end: number
+  optionKeys: string[]
+}
+
+export interface ClozeData {
+  text: string
+  blanks: ClozeBlank[]
 }
 
 export interface LegacyQuestion {
@@ -18,6 +30,7 @@ export interface LegacyQuestion {
   explanation: string
   type?: LegacyQuestionType
   dropdowns?: DropdownSubquestion[]
+  cloze?: ClozeData
 }
 
 export interface TestDocument {
@@ -74,6 +87,7 @@ export interface PublicQuestion {
   options: Record<string, string>
   type?: LegacyQuestionType
   dropdowns?: DropdownSubquestion[]
+  cloze?: ClozeData
 }
 
 export interface AnswerReview extends PublicQuestion {
@@ -101,6 +115,7 @@ export function getPublicQuestion(reference: QuestionReference): PublicQuestion 
     options: question.options,
     type: question.type ?? 'multiple_choice',
     dropdowns: question.type === 'dropdown_group' ? question.dropdowns : undefined,
+    cloze: question.type === 'cloze' ? question.cloze : undefined,
   }
 }
 
@@ -110,14 +125,11 @@ export function reviewAnswer(
 ): AnswerReview {
   const question = reference.question
   const correctAnswer = question.type === 'dropdown_group'
-    ? (question.dropdowns ?? []).map((dropdown) => {
-        const index = (question.dropdowns ?? []).findIndex((item) => item.id === dropdown.id)
-        return question.correct_answer[index] ?? ''
-      })
+    ? (question.dropdowns ?? []).map((_dropdown, index) => question.correct_answer[index] ?? '')
     : question.correct_answer
-  const isDropdownGroup = question.type === 'dropdown_group'
-  const normalizedAnswer = isDropdownGroup ? answer : [...answer].sort()
-  const normalizedCorrect = isDropdownGroup ? correctAnswer : [...correctAnswer].sort()
+  const orderedAnswer = question.type === 'dropdown_group' || question.type === 'cloze'
+  const normalizedAnswer = orderedAnswer ? answer : [...answer].sort()
+  const normalizedCorrect = orderedAnswer ? correctAnswer : [...correctAnswer].sort()
 
   return {
     ...getPublicQuestion(reference),

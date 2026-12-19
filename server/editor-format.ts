@@ -85,11 +85,12 @@ function validateQuestions(
     }
 
     const type = item.type === undefined ? 'multiple_choice' : item.type
-    if (type !== 'multiple_choice' && type !== 'dropdown_group') {
+    if (type !== 'multiple_choice' && type !== 'dropdown_group' && type !== 'cloze') {
       throw new Error(`${location}: unsupported question type.`)
     }
 
     let dropdowns: LegacyQuestion['dropdowns']
+    let cloze: LegacyQuestion['cloze']
     if (type === 'dropdown_group') {
       if (!Array.isArray(item.dropdowns) || item.dropdowns.length < 2 || item.dropdowns.length > 26) {
         throw new Error(`${location}: dropdown_group needs 2-26 subquestions.`)
@@ -139,6 +140,64 @@ function validateQuestions(
       ) {
         throw new Error(`${location}: dropdown correct answers must belong to their subquestion options.`)
       }
+    } else if (type === 'cloze') {
+      const clozeInput = item.cloze
+      if (!isRecord(clozeInput)) {
+        throw new Error(`${location}: cloze needs source text.`)
+      }
+      const clozeText = clozeInput.text
+      if (typeof clozeText !== 'string' || !clozeText.trim()) {
+        throw new Error(`${location}: cloze needs source text.`)
+      }
+      if (!Array.isArray(clozeInput.blanks) || clozeInput.blanks.length < 1 || clozeInput.blanks.length > 26) {
+        throw new Error(`${location}: cloze needs 1-26 blanks.`)
+      }
+      const blankIds = new Set<string>()
+      const sortedBlanks = [...clozeInput.blanks].sort((a, b) => (
+        isRecord(a) && isRecord(b) && typeof a.start === 'number' && typeof b.start === 'number'
+          ? a.start - b.start
+          : 0
+      ))
+      let previousEnd = -1
+      cloze = {
+        text: clozeText,
+        blanks: sortedBlanks.map((blank, blankIndex) => {
+          if (
+            !isRecord(blank) ||
+            typeof blank.id !== 'string' ||
+            !blank.id ||
+            typeof blank.start !== 'number' ||
+            typeof blank.end !== 'number' ||
+            blank.start < 0 ||
+            blank.end <= blank.start ||
+            blank.end > clozeText.length ||
+            blank.start < previousEnd ||
+            !Array.isArray(blank.optionKeys) ||
+            blank.optionKeys.length < 1 ||
+            blank.optionKeys.some((key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(item.options, key))
+          ) {
+            throw new Error(`${location}: invalid cloze blank ${blankIndex + 1}.`)
+          }
+          if (blankIds.has(blank.id)) throw new Error(`${location}: cloze blank IDs must be unique.`)
+          blankIds.add(blank.id)
+          previousEnd = blank.end
+          return {
+            id: blank.id,
+            start: blank.start,
+            end: blank.end,
+            optionKeys: blank.optionKeys as string[],
+          }
+        }),
+      }
+      if (
+        item.correct_answer.length !== cloze.blanks.length ||
+        cloze.blanks.some((blank, blankIndex) =>
+          typeof (item.correct_answer as unknown[])[blankIndex] !== 'string' ||
+          !blank.optionKeys.includes((item.correct_answer as string[])[blankIndex])
+        )
+      ) {
+        throw new Error(`${location}: cloze correct answers must match blanks and their options.`)
+      }
     } else {
       if (item.selection === 'single' && item.correct_answer.length > 1) {
         throw new Error(`${location}: a single-select question has multiple correct answers.`)
@@ -164,6 +223,7 @@ function validateQuestions(
       explanation: item.explanation,
       type: type as LegacyQuestion['type'],
       ...(dropdowns ? { dropdowns } : {}),
+      ...(cloze ? { cloze } : {}),
     }
   })
 }

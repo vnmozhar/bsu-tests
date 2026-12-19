@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Alert,
   Button,
@@ -38,7 +39,7 @@ const { Paragraph, Text, Title } = Typography
 const { TextArea } = Input
 
 type Selection = 'single' | 'multiple'
-type QuestionType = 'multiple_choice' | 'dropdown_group'
+type QuestionType = 'multiple_choice' | 'dropdown_group' | 'cloze'
 type ImportFormat = 'json' | 'csv'
 type TestStatus = 'draft' | 'published' | 'archived'
 type TestListMode = 'active' | 'archived'
@@ -52,6 +53,10 @@ interface EditorQuestion {
   explanation: string
   type?: QuestionType
   dropdowns?: Array<{ id: string; prompt: string; optionKeys: string[] }>
+  cloze?: {
+    text: string
+    blanks: Array<{ id: string; start: number; end: number; optionKeys: string[] }>
+  }
 }
 
 function formatUpdatedAt(value: string): string {
@@ -172,6 +177,7 @@ function QuestionCard({
   onChange: (question: EditorQuestion) => void
   onRemove: () => void
 }) {
+  const [clozeSelection, setClozeSelection] = useState<{ start: number; end: number } | null>(null)
   const entries = Object.entries(question.options)
   const updateOption = (oldKey: string, key: string, value: string) => {
     const nextOptions: Record<string, string> = {}
@@ -229,6 +235,7 @@ function QuestionCard({
             options={[
               { value: 'multiple_choice', label: 'Обычный выбор ответа' },
               { value: 'dropdown_group', label: 'Несколько dropdown в одном вопросе' },
+              { value: 'cloze', label: 'Предложение с пропусками (Cloze)' },
             ]}
             onChange={(type) => {
               if (type === 'dropdown_group') {
@@ -242,8 +249,17 @@ function QuestionCard({
                   ],
                   correct_answer: [],
                 })
+              } else if (type === 'cloze') {
+                onChange({
+                  ...question,
+                  type,
+                  selection: 'single',
+                  dropdowns: undefined,
+                  cloze: question.cloze ?? { text: question.question || '', blanks: [] },
+                  correct_answer: [],
+                })
               } else {
-                onChange({ ...question, type, dropdowns: undefined })
+                onChange({ ...question, type, dropdowns: undefined, cloze: undefined })
               }
             }}
           />
@@ -252,6 +268,11 @@ function QuestionCard({
           <div className="portal-editor-question-type">
             <Text strong>Тип выбора</Text>
             <Text type="secondary">Для каждого dropdown выбирается один вариант.</Text>
+          </div>
+        ) : (question.type ?? 'multiple_choice') === 'cloze' ? (
+          <div className="portal-editor-question-type">
+            <Text strong>Тип выбора</Text>
+            <Text type="secondary">Для каждого пропуска выбирается один вариант.</Text>
           </div>
         ) : (
           <div className="portal-editor-question-type">
@@ -330,6 +351,150 @@ function QuestionCard({
             Добавить вариант
           </Button>
         </div>
+
+        {(question.type ?? 'multiple_choice') === 'cloze' && (
+          <div className="portal-editor-cloze">
+            <Text strong>Предложение с пропусками</Text>
+            <Text type="secondary">
+              Выделите в тексте слово или фразу и нажмите «Сделать выделенное пропуском». Пропуск будет показан вместо выделенного текста.
+            </Text>
+            <TextArea
+              aria-label={`Исходное предложение вопроса ${index + 1}`}
+              value={question.cloze?.text ?? ''}
+              disabled={disabled}
+              autoSize={{ minRows: 2, maxRows: 8 }}
+              onSelect={(event) => {
+                const target = event.target as HTMLTextAreaElement
+                setClozeSelection(
+                  target.selectionStart !== target.selectionEnd
+                    ? { start: target.selectionStart, end: target.selectionEnd }
+                    : null
+                )
+              }}
+              onChange={(event) => {
+                onChange({
+                  ...question,
+                  cloze: { text: event.target.value, blanks: [] },
+                  correct_answer: [],
+                })
+                setClozeSelection(null)
+              }}
+            />
+            <Button
+              disabled={
+                disabled ||
+                !clozeSelection ||
+                clozeSelection.start === clozeSelection.end
+              }
+              onClick={() => {
+                if (!clozeSelection || !question.cloze) return
+                const overlaps = question.cloze.blanks.some((blank) =>
+                  clozeSelection.start < blank.end && clozeSelection.end > blank.start
+                )
+                if (overlaps) return
+                const blanks = [
+                  ...question.cloze.blanks,
+                  {
+                    id: `blank_${question.cloze.blanks.length + 1}`,
+                    start: clozeSelection.start,
+                    end: clozeSelection.end,
+                    optionKeys: Object.keys(question.options).slice(0, 2),
+                  },
+                ].sort((a, b) => a.start - b.start)
+                onChange({
+                  ...question,
+                  cloze: { ...question.cloze, blanks },
+                  correct_answer: [],
+                })
+                setClozeSelection(null)
+              }}
+            >
+              Сделать выделенное пропуском
+            </Button>
+
+            {question.cloze && (
+              <div className="portal-editor-cloze-preview">
+                {(() => {
+                  const parts: ReactNode[] = []
+                  let cursor = 0
+                  const blanks = [...question.cloze.blanks].sort((a, b) => a.start - b.start)
+                  blanks.forEach((blank, blankIndex) => {
+                    if (blank.start > cursor) parts.push(question.cloze!.text.slice(cursor, blank.start))
+                    parts.push(
+                      <span className="portal-editor-cloze-preview-blank" key={blank.id}>
+                        [Пропуск {blankIndex + 1}: {question.cloze!.text.slice(blank.start, blank.end)}]
+                      </span>
+                    )
+                    cursor = blank.end
+                  })
+                  if (cursor < question.cloze.text.length) parts.push(question.cloze.text.slice(cursor))
+                  return parts
+                })()}
+              </div>
+            )}
+
+            <Space direction="vertical" size={10} style={{ width: '100%' }}>
+              {(question.cloze?.blanks ?? []).map((blank, blankIndex) => (
+                <Card size="small" key={blank.id}>
+                  <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                    <div className="portal-editor-cloze-blank-title">
+                      <Text strong>Пропуск {blankIndex + 1}</Text>
+                      <Button
+                        danger
+                        type="text"
+                        disabled={disabled}
+                        onClick={() => {
+                          const blanks = (question.cloze?.blanks ?? []).filter((item) => item.id !== blank.id)
+                          onChange({
+                            ...question,
+                            cloze: question.cloze ? { ...question.cloze, blanks } : undefined,
+                            correct_answer: [],
+                          })
+                        }}
+                      >
+                        Удалить пропуск
+                      </Button>
+                    </div>
+                    <Text type="secondary">
+                      Исходный текст: «{question.cloze?.text.slice(blank.start, blank.end)}»
+                    </Text>
+                    <label className="portal-editor-dropdown-field">
+                      <Text>Варианты для пропуска</Text>
+                      <Select
+                        mode="multiple"
+                        style={{ width: '100%' }}
+                        value={blank.optionKeys}
+                        disabled={disabled}
+                        placeholder="Выберите варианты"
+                        options={entries.map(([key, text]) => ({ value: key, label: `${key}: ${text}` }))}
+                        onChange={(optionKeys) => {
+                          const blanks = [...(question.cloze?.blanks ?? [])]
+                          blanks[blankIndex] = { ...blank, optionKeys }
+                          onChange({ ...question, cloze: question.cloze ? { ...question.cloze, blanks } : undefined, correct_answer: [] })
+                        }}
+                      />
+                    </label>
+                    <label className="portal-editor-dropdown-field">
+                      <Text>Правильный вариант</Text>
+                      <Select
+                        style={{ width: '100%' }}
+                        value={question.correct_answer[blankIndex] || undefined}
+                        disabled={disabled || blank.optionKeys.length === 0}
+                        placeholder="Выберите правильный вариант"
+                        options={blank.optionKeys.map((key) => ({ value: key, label: `${key}: ${question.options[key] ?? ''}` }))}
+                        onChange={(value) => {
+                          const correctAnswer = [...question.correct_answer]
+                          correctAnswer[blankIndex] = value
+                          onChange({ ...question, correct_answer: correctAnswer })
+                        }}
+                      />
+                    </label>
+                  </Space>
+                </Card>
+              ))}
+            </Space>
+          </div>
+        )}
 
         {(question.type ?? 'multiple_choice') === 'dropdown_group' && (
           <div className="portal-editor-dropdown-group">
@@ -1223,6 +1388,26 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                         {activeTest.questions.map((question, index) => (
                           <article key={`${question.id}-${index}`}>
                             <Text strong>{index + 1}. {question.question || 'Текст вопроса не заполнен'}</Text>
+                            {question.type === 'cloze' && question.cloze && (
+                              <div className="portal-editor-cloze-preview">
+                                {(() => {
+                                  const parts: ReactNode[] = []
+                                  let cursor = 0
+                                  const blanks = [...question.cloze.blanks].sort((a, b) => a.start - b.start)
+                                  blanks.forEach((blank, blankIndex) => {
+                                    if (blank.start > cursor) parts.push(question.cloze!.text.slice(cursor, blank.start))
+                                    parts.push(
+                                      <span className="portal-editor-cloze-preview-blank" key={blank.id}>
+                                        [Dropdown {blankIndex + 1}]
+                                      </span>
+                                    )
+                                    cursor = blank.end
+                                  })
+                                  if (cursor < question.cloze.text.length) parts.push(question.cloze.text.slice(cursor))
+                                  return parts
+                                })()}
+                              </div>
+                            )}
                             <ul>
                               {Object.entries(question.options).map(([key, value]) => (
                                 <li key={key}>

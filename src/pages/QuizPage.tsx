@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Alert,
   Button,
@@ -43,6 +44,11 @@ function isQuestionAnswered(question: Question, answer: string[] | undefined): b
   if (question.type === 'dropdown_group') {
     return (question.dropdowns?.length ?? 0) > 0 &&
       answer.length === question.dropdowns?.length &&
+      answer.every((value) => !!value)
+  }
+  if (question.type === 'cloze') {
+    return (question.cloze?.blanks.length ?? 0) > 0 &&
+      answer.length === question.cloze?.blanks.length &&
       answer.every((value) => !!value)
   }
   return answer.length > 0
@@ -120,15 +126,27 @@ export default function QuizPage({
   const actionPending = checking || submitting || leaving
   const showFeedback = feedbackMode === 'live' && !!currentReview
   const dropdownOptionOrders = useMemo(() => {
-    if (currentQuestion.type !== 'dropdown_group') return {}
-    return Object.fromEntries((currentQuestion.dropdowns ?? []).map((dropdown) => {
-      const keys = [...dropdown.optionKeys]
-      for (let index = keys.length - 1; index > 0; index -= 1) {
-        const swapIndex = Math.floor(Math.random() * (index + 1))
-        ;[keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]]
-      }
-      return [dropdown.id, keys]
-    }))
+    if (currentQuestion.type === 'dropdown_group') {
+      return Object.fromEntries((currentQuestion.dropdowns ?? []).map((dropdown) => {
+        const keys = [...dropdown.optionKeys]
+        for (let index = keys.length - 1; index > 0; index -= 1) {
+          const swapIndex = Math.floor(Math.random() * (index + 1))
+          ;[keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]]
+        }
+        return [dropdown.id, keys]
+      }))
+    }
+    if (currentQuestion.type === 'cloze') {
+      return Object.fromEntries((currentQuestion.cloze?.blanks ?? []).map((blank) => {
+        const keys = [...blank.optionKeys]
+        for (let index = keys.length - 1; index > 0; index -= 1) {
+          const swapIndex = Math.floor(Math.random() * (index + 1))
+          ;[keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]]
+        }
+        return [blank.id, keys]
+      }))
+    }
+    return {}
   }, [currentQuestion])
 
   const handleAnswer = (value: string[]) => {
@@ -411,6 +429,43 @@ export default function QuizPage({
                     </div>
                   ))}
                 </Space>
+              ) : currentQuestion.type === 'cloze' ? (
+                <div className="portal-quiz-cloze">
+                  {(() => {
+                    const parts: ReactNode[] = []
+                    const cloze = currentQuestion.cloze
+                    if (!cloze) return null
+                    let cursor = 0
+                    const blanks = [...cloze.blanks].sort((a, b) => a.start - b.start)
+                    blanks.forEach((blank, blankIndex) => {
+                      if (blank.start > cursor) parts.push(cloze.text.slice(cursor, blank.start))
+                      parts.push(
+                        <Select
+                          key={blank.id}
+                          aria-label={`Пропуск ${blankIndex + 1}`}
+                          className="portal-quiz-cloze-select"
+                          style={{ minWidth: 180 }}
+                          value={currentAnswer[blankIndex] || undefined}
+                          disabled={actionPending || showFeedback}
+                          placeholder={`Пропуск ${blankIndex + 1}`}
+                          options={(dropdownOptionOrders[blank.id] ?? blank.optionKeys).map((key) => ({
+                            value: key,
+                            label: `${key}. ${currentQuestion.options[key] ?? key}`,
+                          }))}
+                          onChange={(value) => {
+                            const next = blanks.map((_, index) =>
+                              index === blankIndex ? value : (currentAnswer[index] ?? '')
+                            )
+                            handleAnswer(next)
+                          }}
+                        />
+                      )
+                      cursor = blank.end
+                    })
+                    if (cursor < cloze.text.length) parts.push(cloze.text.slice(cursor))
+                    return parts
+                  })()}
+                </div>
               ) : (
                 <>
               <Text type="secondary" className="portal-quiz-select-hint">
@@ -463,6 +518,12 @@ export default function QuizPage({
                                   currentQuestion.options[currentReview.correctAnswer[index]] ?? ''
                                 }`
                             ).join('; ') || 'не установлены'}`
+                        : currentQuestion.type === 'cloze'
+                          ? currentReview.isCorrect
+                            ? 'Верно! Молодец.'
+                            : `Неверно. Правильные варианты: ${currentReview.correctAnswer.map(
+                                (key, index) => `${index + 1}: ${key}. ${currentQuestion.options[key] ?? ''}`
+                              ).join('; ') || 'не установлены'}`
                         : currentReview.isCorrect
                           ? 'Верно! Молодец.'
                           : `Неверно. Правильный ответ: ${currentReview.correctAnswer.join(', ') || 'не установлен'}`

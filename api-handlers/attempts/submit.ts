@@ -127,6 +127,9 @@ export default async function handler(
       const key = `${reference.testId}:${reference.questionId}`
       const answer = answersByRef.get(key) ?? []
       const dropdownCount = question.type === 'dropdown_group' ? question.dropdowns?.length ?? 0 : 0
+      const clozeBlanks = question.type === 'cloze'
+        ? [...(question.cloze?.blanks ?? [])].sort((a, b) => a.start - b.start)
+        : []
       const invalidDropdownAnswer =
         question.type === 'dropdown_group' &&
         (
@@ -134,13 +137,20 @@ export default async function handler(
           answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option)) ||
           (question.dropdowns ?? []).some((dropdown, index) => !dropdown.optionKeys.includes(answer[index]))
         )
+      const invalidClozeAnswer =
+        question.type === 'cloze' &&
+        (
+          answer.length !== clozeBlanks.length ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option)) ||
+          clozeBlanks.some((blank, index) => !blank.optionKeys.includes(answer[index]))
+        )
       const invalidChoiceAnswer =
-        question.type !== 'dropdown_group' &&
+        question.type !== 'dropdown_group' && question.type !== 'cloze' &&
         (
           (question.selection === 'single' && answer.length > 1) ||
           answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option))
         )
-      if (invalidDropdownAnswer || invalidChoiceAnswer) {
+      if (invalidDropdownAnswer || invalidClozeAnswer || invalidChoiceAnswer) {
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }
