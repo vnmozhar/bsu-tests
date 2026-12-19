@@ -340,6 +340,85 @@ export function createStudentDocument(
   return makeDocument(subject, content, `Варианты теста: ${subject}`)
 }
 
+export function balanceQuestionCounts(questionCount: number, sideCount: number): number[] {
+  if (!Number.isInteger(questionCount) || questionCount < 0) {
+    throw new Error('Количество вопросов должно быть неотрицательным целым числом.')
+  }
+  if (!Number.isInteger(sideCount) || sideCount < 1) {
+    throw new Error('Количество сторон должно быть положительным целым числом.')
+  }
+  const baseCount = Math.floor(questionCount / sideCount)
+  const remainder = questionCount % sideCount
+  return Array.from({ length: sideCount }, (_, index) => baseCount + (index < remainder ? 1 : 0))
+}
+
+export function createStudentDocumentForSheets(
+  subject: string,
+  variants: PrintVariant[],
+  sheetCount: number
+): TDocumentDefinitions {
+  if (!Number.isInteger(sheetCount) || sheetCount < 1 || sheetCount > 100) {
+    throw new Error('Количество листов должно быть от 1 до 100.')
+  }
+  const content: Content[] = []
+  let pageNumber = 0
+  const sideCount = sheetCount * 2
+
+  for (const variant of variants) {
+    const counts = balanceQuestionCounts(variant.questions.length, sideCount)
+    let questionIndex = 0
+    for (const count of counts) {
+      const pageQuestions = variant.questions.slice(questionIndex, questionIndex + count)
+      questionIndex += count
+      const density = Math.ceil(variant.questions.length / sideCount)
+      const layout = pageQuestions.length === 0
+        ? { fontSize: 9.5, left: [], right: [] }
+        : getFittingFontSize(pageQuestions, density)
+      if (!layout) {
+        throw new Error(
+          `Вариант ${variant.code}: вопросы не помещаются на стороне листа при ${sheetCount} двусторонних листах. Увеличьте число листов или сократите текст/варианты.`
+        )
+      }
+      content.push({
+        columns: [
+          { text: subject, style: 'pageHeading' },
+          { text: `Вариант ${variant.code}`, style: 'variantCode' },
+        ],
+        margin: [0, 0, 0, 8],
+        ...(pageNumber > 0 ? { pageBreak: 'before' as const } : {}),
+      })
+      if (pageNumber === 0) {
+        content.push({
+          text: 'ФИО: ____________________________________    Группа: ______________    Дата: ______________',
+          style: 'identityLine',
+        })
+      }
+      content.push({
+        columns: [
+          {
+            stack: layout.left.map((question) =>
+              borderedQuestion(
+                questionCell(question, questionIndex - pageQuestions.length + pageQuestions.indexOf(question) + 1, variant.code, layout.fontSize)
+              )
+            ),
+          },
+          {
+            stack: layout.right.map((question) =>
+              borderedQuestion(
+                questionCell(question, questionIndex - pageQuestions.length + pageQuestions.indexOf(question) + 1, variant.code, layout.fontSize)
+              )
+            ),
+          },
+        ],
+        columnGap: 12,
+      })
+      pageNumber += 1
+    }
+  }
+
+  return makeDocument(subject, content, `Варианты теста: ${subject}`)
+}
+
 function sourceStatsTable(title: string, stats: PrintVariant['sourceStats']): Content {
   return {
     table: {
@@ -462,10 +541,16 @@ export async function createTestPdfFiles(
   subject: string,
   variants: PrintVariant[],
   questionSelection: QuestionSelectionMode,
-  questionsPerPage = DEFAULT_QUESTIONS_PER_PAGE
+  questionsPerPageOrSheets = DEFAULT_QUESTIONS_PER_PAGE,
+  layoutMode: 'density' | 'sheets' = 'density'
 ): Promise<TestPdfFiles> {
   if (variants.length === 0) throw new Error('Нет вариантов для создания PDF.')
-  if (!Number.isInteger(questionsPerPage) || questionsPerPage < 1 || questionsPerPage > 30) {
+  if (
+    layoutMode === 'density' &&
+    (!Number.isInteger(questionsPerPageOrSheets) ||
+      questionsPerPageOrSheets < 1 ||
+      questionsPerPageOrSheets > 30)
+  ) {
     throw new Error('Количество вопросов на сторону листа должно быть от 1 до 30.')
   }
   pdfMake.addVirtualFileSystem(vfsFonts)
@@ -479,7 +564,9 @@ export async function createTestPdfFiles(
   })
 
   const student = await createPdfBlob(
-    createStudentDocument(subject, variants, questionsPerPage)
+    layoutMode === 'sheets'
+      ? createStudentDocumentForSheets(subject, variants, questionsPerPageOrSheets)
+      : createStudentDocument(subject, variants, questionsPerPageOrSheets)
   )
   const answerKey = await createPdfBlob(
     answerKeyDocument(subject, variants, questionSelection)

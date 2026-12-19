@@ -21,8 +21,12 @@ const server = await createServer({
 })
 
 try {
-  const { createStudentDocument, groupQuestionsIntoPages, TEST_PDF_PAGE_MARGINS } =
+  const { balanceQuestionCounts, createStudentDocument, groupQuestionsIntoPages, TEST_PDF_PAGE_MARGINS } =
     await server.ssrLoadModule('/src/utils/test-pdf.ts')
+
+  assert.deepEqual(balanceQuestionCounts(22, 4), [6, 6, 5, 5])
+  assert.deepEqual(balanceQuestionCounts(3, 4), [1, 1, 1, 0])
+  assert.throws(() => balanceQuestionCounts(22, 0), /положительным/)
 
   const questions = Array.from({ length: 20 }, (_, index) => ({
     sourceTestId: 'test',

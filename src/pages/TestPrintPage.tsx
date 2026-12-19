@@ -75,7 +75,7 @@ export default function TestPrintPage({ onBack }: Props) {
   const [subject, setSubject] = useState<string>()
   const [selectedTestIds, setSelectedTestIds] = useState<string[]>([])
   const [questionCount, setQuestionCount] = useState<number>()
-  const [questionsPerPage, setQuestionsPerPage] = useState(10)
+  const [sheetCount, setSheetCount] = useState(1)
   const [variantCount, setVariantCount] = useState(4)
   const [allocationMode, setAllocationMode] = useState<QuestionAllocationMode>('proportional')
   const [manualPercentages, setManualPercentages] = useState<Record<string, number>>({})
@@ -121,6 +121,21 @@ export default function TestPrintPage({ onBack }: Props) {
     (total, test) => total + test.questionCount,
     0
   )
+  const sheetPlan = useMemo(() => {
+    const sideCount = sheetCount * 2
+    const count = questionCount ?? 0
+    if (count < 1 || sideCount < 1) return null
+    const baseCount = Math.floor(count / sideCount)
+    const remainder = count % sideCount
+    return {
+      sideCount,
+      density: Math.ceil(count / sideCount),
+      distribution: Array.from(
+        { length: sideCount },
+        (_, index) => baseCount + (index < remainder ? 1 : 0)
+      ),
+    }
+  }, [questionCount, sheetCount])
 
   const changeSelectedTests = (nextTestIds: string[]) => {
     setSelectedTestIds(nextTestIds)
@@ -205,7 +220,8 @@ export default function TestPrintPage({ onBack }: Props) {
         subject,
         variants,
         questionSelection,
-        questionsPerPage
+        sheetCount,
+        'sheets'
       )
       setPdfFiles(files)
     } catch (requestError) {
@@ -335,24 +351,31 @@ export default function TestPrintPage({ onBack }: Props) {
               />
             </label>
             <label className="portal-print-field">
-              <Text strong>Вопросов на одну сторону листа</Text>
+              <Text strong>Количество листов при двусторонней печати</Text>
               <InputNumber
-                aria-label="Вопросов на одну сторону листа"
+                aria-label="Количество листов при двусторонней печати"
                 min={1}
-                max={30}
+                max={100}
                 precision={0}
-                value={questionsPerPage}
+                value={sheetCount}
                 onChange={(value) => {
-                  setQuestionsPerPage(value ?? 10)
+                  setSheetCount(value ?? 1)
                   setPdfFiles(null)
                 }}
                 style={{ width: '100%' }}
               />
               <Text type="secondary">
-                От 1 до 30; по умолчанию — 10. Размер шрифта подбирается под заданную плотность. При длинных вопросах или слишком высокой плотности могут добавиться страницы.
+                1 лист даёт 2 печатные стороны. Распределение вопросов по сторонам рассчитывается автоматически.
               </Text>
             </label>
           </div>
+          {sheetPlan && (
+            <Alert
+              type="info"
+              showIcon
+              message={`План размещения: ${sheetPlan.sideCount} сторон, рассчитанная плотность — ${sheetPlan.density} вопросов на сторону. Распределение: ${sheetPlan.distribution.join(', ')}.`}
+            />
+          )}
           <Alert
             type="info"
             showIcon
