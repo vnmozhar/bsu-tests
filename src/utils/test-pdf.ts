@@ -276,7 +276,7 @@ function makeDocument(
     styles: {
       pageHeading: { fontSize: 15, bold: true },
       variantCode: { fontSize: 14, bold: true, alignment: 'right' },
-      identityLine: { fontSize: 9, margin: [0, 0, 0, 8] },
+      identityLine: { fontSize: 7, margin: [0, 0, 0, 8], noWrap: true },
       question: { fontSize: 9.5, lineHeight: 1.15 },
       instruction: { fontSize: 8, color: '#475569', margin: [0, 2, 0, 3] },
       option: { fontSize: 9, margin: [0, 1, 0, 1] },
