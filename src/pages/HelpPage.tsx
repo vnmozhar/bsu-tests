@@ -23,6 +23,53 @@ interface HelpSection {
   }>
 }
 
+function HelpScreenshot({
+  src,
+  alt,
+  caption,
+  callouts,
+}: {
+  src: string
+  alt: string
+  caption: string
+  callouts?: Array<{ number: number; x: number; y: number; label: string }>
+}) {
+  const [loaded, setLoaded] = useState(false)
+
+  return (
+    <figure className="portal-help-screenshot">
+      <div className="portal-help-screenshot-stage">
+        <img
+          src={src}
+          alt={alt}
+          decoding="sync"
+          onLoad={() => setLoaded(true)}
+        />
+        {loaded && callouts?.map((callout) => (
+          <span
+            className="portal-help-callout"
+            style={{ left: `${callout.x}%`, top: `${callout.y}%` }}
+            title={callout.label}
+            key={callout.number}
+          >
+            {callout.number}
+          </span>
+        ))}
+      </div>
+      <figcaption>{caption}</figcaption>
+      {callouts && (
+        <div className="portal-help-callout-list">
+          {callouts.map((callout) => (
+            <span key={callout.number}>
+              <strong>{callout.number}</strong> — {callout.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </figure>
+  )
+}
+
 const sections: HelpSection[] = [
   {
     id: 'quick-start',
@@ -196,9 +243,18 @@ const sections: HelpSection[] = [
           <li>Тест можно дублировать или архивировать из списка активных тестов; архив перемещает тест в соответствующий режим списка.</li>
         </ol>
         <Title level={4}>Импорт и экспорт</Title>
+        <Paragraph>
+          Импорт — отдельная операция редактора, кнопка «Импорт» находится в верхней панели.
+          Он не создает и не публикует тест сразу: сначала файл проверяется и показывается предпросмотр,
+          а применение сохраняет тесты как черновики.
+        </Paragraph>
         <ol>
-          <li>Импорт принимает поддерживаемый формат JSON/CSV, предварительно показывает тесты к созданию/обновлению и применяет черновики только после подтверждения.</li>
-          <li>Экспорт JSON/CSV загружает данные в соответствующем формате; перед использованием можно скачать шаблон.</li>
+          <li>Нажмите «Импорт», выберите JSON или CSV-файл и дождитесь загрузки его содержимого.</li>
+          <li>Нажмите «Проверить и показать». Система покажет количество тестов/вопросов, банк назначения и действие для каждого теста: создать новый черновик или обновить существующий.</li>
+          <li>Проверьте предпросмотр. Только кнопка «Импортировать черновики» применяет файл.</li>
+          <li>Импортированные тесты не публикуются автоматически. Откройте каждый тест, проверьте вопросы и нажмите «Опубликовать» после сохранения черновика.</li>
+          <li>Для подготовки файла скачайте JSON-шаблон или CSV-шаблон из верхней панели редактора. Для обычных вопросов можно использовать CSV; для сложных структур типа dropdown-групп/Cloze предпочтительно проверять JSON-пакет на поддерживаемую структуру.</li>
+          <li>Экспорт JSON/CSV выгружает тестовый банк в соответствующем формате. Перед повторным импортом проверьте лимиты и формат шаблона.</li>
         </ol>
       </>
     ),
@@ -343,31 +399,7 @@ export default function HelpPage({ onBack }: Props) {
               <Paragraph type="secondary">{section.summary}</Paragraph>
               {section.content}
               {section.screenshots?.map((screenshot) => (
-                <figure className="portal-help-screenshot" key={screenshot.src}>
-                  <div className="portal-help-screenshot-stage">
-                    <img src={screenshot.src} alt={screenshot.alt} loading="lazy" />
-                    {screenshot.callouts?.map((callout) => (
-                      <span
-                        className="portal-help-callout"
-                        style={{ left: `${callout.x}%`, top: `${callout.y}%` }}
-                        title={callout.label}
-                        key={callout.number}
-                      >
-                        {callout.number}
-                      </span>
-                    ))}
-                  </div>
-                  <figcaption>{screenshot.caption}</figcaption>
-                  {screenshot.callouts && (
-                    <div className="portal-help-callout-list">
-                      {screenshot.callouts.map((callout) => (
-                        <span key={callout.number}>
-                          <strong>{callout.number}</strong> — {callout.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </figure>
+                <HelpScreenshot key={screenshot.src} {...screenshot} />
               ))}
             </Card>
           ))}
