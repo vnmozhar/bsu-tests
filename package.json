@@ -16,7 +16,8 @@
     "create:identity": "node scripts/create-access-identity.mjs",
     "migrate:tenants": "node scripts/migrate-tenants.mjs",
     "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs && node --experimental-strip-types scripts/check-editor-draft.mjs",
-    "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs && node scripts/check-test-pdf-layout.mjs"
+    "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs && node scripts/check-test-pdf-layout.mjs",
+    "capture:help:screenshots": "node scripts/capture-help-screenshots.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "dotenv": "^18.0.10",
+    "playwright": "^1.66.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }
