@@ -969,14 +969,57 @@ body {
   scroll-margin-top: 16px;
 }
 
-.portal-help-screenshot-placeholder {
-  margin-top: 16px;
-  padding: 28px 16px;
-  border: 1px dashed #91caff;
-  border-radius: 8px;
-  background: #f0f7ff;
+.portal-help-screenshot {
+  margin: 18px 0 0;
+}
+
+.portal-help-screenshot-stage {
+  position: relative;
+  width: 100%;
+}
+
+.portal-help-screenshot-stage img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid #d9d9d9;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.portal-help-callout {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.portal-help-callout-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 12px;
+  margin-top: 10px;
   color: #595959;
-  text-align: center;
+  font-size: 13px;
+}
+
+.portal-help-callout-list strong {
+  color: #1677ff;
+}
+
+.portal-help-screenshot figcaption {
+  margin-top: 8px;
+  color: #595959;
+  font-size: 13px;
 }
 
 @media (max-width: 768px) {
