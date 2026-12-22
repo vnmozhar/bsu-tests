@@ -4,6 +4,7 @@ import {
   ApartmentOutlined,
   BookOutlined,
   EditOutlined,
+  QuestionCircleOutlined,
   SettingOutlined,
 } from '@ant-design/icons'
 
@@ -24,6 +25,7 @@ interface Props {
   onSelectTenant: (tenantId: string) => void
   onOpenAdmin: () => void
   onOpenEditor: () => void
+  onOpenHelp: () => void
   onLogout: () => void
 }
 
@@ -37,6 +39,7 @@ export default function TenantSelectPage({
   onSelectTenant,
   onOpenAdmin,
   onOpenEditor,
+  onOpenHelp,
   onLogout,
 }: Props) {
   const [selectedTenantId, setSelectedTenantId] = useState(tenants[0]?.id)
@@ -97,6 +100,9 @@ export default function TenantSelectPage({
                 Редактор тестов
               </Button>
             )}
+            <Button icon={<QuestionCircleOutlined />} disabled={isBusy} onClick={onOpenHelp}>
+              Справка
+            </Button>
             <Button loading={loggingOut} disabled={loading} onClick={onLogout}>Выйти</Button>
           </div>
         </Space>

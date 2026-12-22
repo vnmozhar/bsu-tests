@@ -9,6 +9,7 @@ import ResultsPage from './pages/ResultsPage'
 import AdminPage from './pages/AdminPage'
 import TestEditorPage from './pages/TestEditorPage'
 import TestPrintPage from './pages/TestPrintPage'
+import HelpPage from './pages/HelpPage'
 import TenantSelectPage from './pages/TenantSelectPage'
 import type {
   AnswerReview,
@@ -19,7 +20,7 @@ import type {
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
 
-type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print'
+type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print' | 'help'
 
 type TenantRole = 'learner' | 'editor' | 'admin'
 
@@ -349,6 +350,8 @@ export default function App() {
       ))
   ) {
     content = <TestPrintPage onBack={() => setView('editor')} />
+  } else if (view === 'help') {
+    content = <HelpPage onBack={() => setView(identity.activeTenantId ? 'home' : 'home')} />
   } else if (!identity.activeTenantId) {
     content = (
       <TenantSelectPage
@@ -371,6 +374,7 @@ export default function App() {
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
         onOpenAdmin={() => setView('admin')}
         onOpenEditor={() => setView('editor')}
+        onOpenHelp={() => setView('help')}
         onLogout={() => void handleLogout()}
       />
     )
@@ -412,6 +416,7 @@ export default function App() {
         onSelectTenant={(tenantId) => void handleSelectTenant(tenantId)}
         onSelectAdmin={() => setView('admin')}
         onSelectEditor={() => setView('editor')}
+        onSelectHelp={() => setView('help')}
         onLogout={() => void handleLogout()}
       />
     )

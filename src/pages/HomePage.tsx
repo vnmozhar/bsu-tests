@@ -9,6 +9,7 @@ import {
   LogoutOutlined,
   SettingOutlined,
   EditOutlined,
+  QuestionCircleOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
@@ -30,6 +31,7 @@ interface Props {
   onSelectTenant: (tenantId: string) => void
   onSelectAdmin: () => void
   onSelectEditor: () => void
+  onSelectHelp: () => void
   onLogout: () => void
 }
 
@@ -48,6 +50,7 @@ export default function HomePage({
   onSelectTenant,
   onSelectAdmin,
   onSelectEditor,
+  onSelectHelp,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -108,6 +111,16 @@ export default function HomePage({
             />
           </Tooltip>
         )}
+        <Tooltip title="Справка" placement="left">
+          <Button
+            shape="circle"
+            aria-label="Справка"
+            icon={<QuestionCircleOutlined />}
+            disabled={isBusy}
+            onClick={onSelectHelp}
+            className="portal-home-action"
+          />
+        </Tooltip>
         <Tooltip title="История попыток" placement="left">
           <Button
             shape="circle"

@@ -908,6 +908,95 @@ body {
   gap: 5px;
 }
 
+.portal-help {
+  min-height: 100vh;
+  background: #f5f7fb;
+  padding: 24px;
+}
+
+.portal-help-header {
+  max-width: 1180px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.portal-help-header h2 {
+  margin: 0;
+}
+
+.portal-help-layout {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.portal-help-toc {
+  position: sticky;
+  top: 20px;
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid #e8e8e8;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.portal-help-toc h4 {
+  margin: 0 0 8px;
+}
+
+.portal-help-toc button {
+  border: 0;
+  background: transparent;
+  color: #1677ff;
+  text-align: left;
+  cursor: pointer;
+  padding: 6px 4px;
+}
+
+.portal-help-main {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.portal-help-section {
+  scroll-margin-top: 16px;
+}
+
+.portal-help-screenshot-placeholder {
+  margin-top: 16px;
+  padding: 28px 16px;
+  border: 1px dashed #91caff;
+  border-radius: 8px;
+  background: #f0f7ff;
+  color: #595959;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .portal-help {
+    padding: 16px 12px;
+  }
+
+  .portal-help-header {
+    align-items: flex-start;
+  }
+
+  .portal-help-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-help-toc {
+    position: static;
+  }
+}
+
 .portal-editor-cloze {
   display: grid;
   gap: 8px;
