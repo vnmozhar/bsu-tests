@@ -14,11 +14,32 @@ const page = await browser.newPage({
 })
 
 async function capture(name) {
+  await page.evaluate(() => document.fonts?.ready)
+  await page.waitForTimeout(300)
   await page.screenshot({
     path: `public/help/screenshots/${name}.png`,
     fullPage: true,
   })
   console.log(`Сохранено: public/help/screenshots/${name}.png`)
+}
+
+async function waitForLearnContent() {
+  await page.getByRole('heading', { name: 'Изучение вопросов' }).waitFor({ state: 'visible' })
+  await page.waitForFunction(() => {
+    const text = document.body.innerText
+    return (
+      !text.includes('Загрузка') &&
+      !text.includes('Загружаем') &&
+      (text.includes('Показать ответ') || text.includes('В этом разделе пока нет вопросов'))
+    )
+  })
+  await page.waitForTimeout(500)
+}
+
+async function waitForEditorContent() {
+  await page.getByRole('heading', { name: 'Редактор тестов', level: 2 }).waitFor({ state: 'visible' })
+  await page.waitForFunction(() => !document.body.innerText.includes('Загружаем'))
+  await page.waitForTimeout(500)
 }
 
 async function replaceSensitiveLabels() {
@@ -50,7 +71,7 @@ if (await homeVisible.isVisible()) {
   const learnCard = page.getByText('Режим обучения', { exact: true })
   if (await learnCard.isVisible()) {
     await learnCard.click()
-    await page.waitForTimeout(1000)
+    await waitForLearnContent()
     await capture('learn')
   }
 
@@ -60,7 +81,12 @@ if (await homeVisible.isVisible()) {
   const quizCard = page.getByText('Режим тестирования', { exact: true })
   if (await quizCard.isVisible()) {
     await quizCard.click()
-    await page.waitForTimeout(1000)
+    await page.getByRole('heading', { name: 'Портал тестирования', level: 2 }).waitFor({ state: 'visible' })
+    await page.waitForFunction(() => {
+      const text = document.body.innerText
+      return text.includes('Банк вопросов') && text.includes('Начать тест')
+    })
+    await page.waitForTimeout(500)
     await capture('test-start')
   }
 
@@ -70,8 +96,20 @@ if (await homeVisible.isVisible()) {
   const editorButton = page.getByRole('button', { name: 'Редактор тестов' }).first()
   if (await editorButton.isVisible()) {
     await editorButton.click()
-    await page.waitForTimeout(1000)
+    await waitForEditorContent()
     await capture('editor')
+
+    const printButton = page.getByRole('button', { name: 'Создать PDF варианты' })
+    if (await printButton.isVisible()) {
+      await printButton.click()
+      await page.getByRole('heading', { name: 'Печатные варианты теста', level: 2 }).waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const text = document.body.innerText
+        return !text.includes('Загрузка') && !text.includes('Загружаем')
+      })
+      await page.waitForTimeout(700)
+      await capture('print')
+    }
   }
 
   await page.getByRole('button', { name: 'На главную' }).first().click()
