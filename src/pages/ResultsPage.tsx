@@ -79,6 +79,7 @@ export default function ResultsPage({ questions, result, gamification, feedbackA
           testId: feedbackQuestion.testId,
           questionId: feedbackQuestion.id,
           attemptId: feedbackAttemptId,
+          selectedAnswer: feedbackQuestion.answer,
           comment: feedbackComment.trim(),
         }),
       })

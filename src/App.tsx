@@ -11,6 +11,7 @@ import TestEditorPage from './pages/TestEditorPage'
 import TestPrintPage from './pages/TestPrintPage'
 import HelpPage from './pages/HelpPage'
 import TenantSelectPage from './pages/TenantSelectPage'
+import FeedbackPage from './pages/FeedbackPage'
 import type {
   AnswerReview,
   FeedbackMode,
@@ -21,7 +22,7 @@ import type {
 import { ApiError, apiRequest } from './utils/api'
 import type { GamificationBadge, GamificationProfile } from './gamification'
 
-type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print' | 'help'
+type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print' | 'help' | 'feedback'
 
 type TenantRole = 'learner' | 'editor' | 'admin'
 
@@ -392,6 +393,20 @@ export default function App() {
     content = <TestPrintPage onBack={() => setView('editor')} />
   } else if (view === 'help') {
     content = <HelpPage onBack={() => setView(identity.activeTenantId ? 'home' : 'home')} />
+  } else if (view === 'feedback') {
+    content = (
+      <FeedbackPage
+        canReview={
+          identity.systemRole === 'superadmin' ||
+          identity.memberships.some(
+            (membership) =>
+              membership.tenantId === identity.activeTenantId &&
+              (membership.role === 'admin' || membership.role === 'editor')
+          )
+        }
+        onBack={() => setView('home')}
+      />
+    )
   } else if (!identity.activeTenantId) {
     content = (
       <TenantSelectPage
@@ -459,6 +474,7 @@ export default function App() {
         onSelectAdmin={() => setView('admin')}
         onSelectEditor={() => setView('editor')}
         onSelectHelp={() => setView('help')}
+        onSelectFeedback={() => setView('feedback')}
         onLogout={() => void handleLogout()}
       />
     )

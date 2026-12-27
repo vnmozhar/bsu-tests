@@ -208,6 +208,7 @@ export default function QuizPage({
           testId: currentQuestion.testId,
           questionId: currentQuestion.id,
           attemptId,
+          selectedAnswer: currentAnswer,
           comment: feedbackComment.trim(),
         }),
       })

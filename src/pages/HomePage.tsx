@@ -10,6 +10,7 @@ import {
   SettingOutlined,
   EditOutlined,
   QuestionCircleOutlined,
+  MessageOutlined,
   CalendarOutlined,
   FireOutlined,
   CrownOutlined,
@@ -47,6 +48,7 @@ interface Props {
   onSelectAdmin: () => void
   onSelectEditor: () => void
   onSelectHelp: () => void
+  onSelectFeedback: () => void
   onLogout: () => void
 }
 
@@ -68,6 +70,7 @@ export default function HomePage({
   onSelectAdmin,
   onSelectEditor,
   onSelectHelp,
+  onSelectFeedback,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -135,6 +138,16 @@ export default function HomePage({
             icon={<QuestionCircleOutlined />}
             disabled={isBusy}
             onClick={onSelectHelp}
+            className="portal-home-action"
+          />
+        </Tooltip>
+        <Tooltip title="Комментарии к вопросам" placement="left">
+          <Button
+            shape="circle"
+            aria-label="Комментарии к вопросам"
+            icon={<MessageOutlined />}
+            disabled={isBusy}
+            onClick={onSelectFeedback}
             className="portal-home-action"
           />
         </Tooltip>

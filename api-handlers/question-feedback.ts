@@ -3,6 +3,8 @@ import { ObjectId } from 'mongodb'
 import { getDatabase } from '../server/mongodb.js'
 import { getRequestIdentity } from '../server/request-identity.js'
 import { HttpInputError, readJsonBody, sendJson } from '../server/http.js'
+import type { AttemptDocument } from '../server/attempts.js'
+import type { TestDocument, TestVersionDocument } from '../server/legacy-tests.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -47,13 +49,66 @@ export default async function handler(request: IncomingMessage, response: Server
         sendJson(response, 400, { status: 'invalid_request' })
         return
       }
-      const test = await database.collection<{ _id: string; tenantId: string; testBankId: string }>('tests').findOne({
+      if (body.selectedAnswer !== undefined &&
+          (!Array.isArray(body.selectedAnswer) ||
+            body.selectedAnswer.some((value) => typeof value !== 'string'))) {
+        sendJson(response, 400, { status: 'invalid_request' })
+        return
+      }
+      const test = await database.collection<TestDocument>('tests').findOne({
         _id: body.testId,
         tenantId: identity.tenantId,
         testBankId: identity.testBankId,
       })
       if (!test) {
         sendJson(response, 404, { status: 'test_not_found' })
+        return
+      }
+      const testDocument = test
+      let selectedAnswer: string[] = []
+      let version: TestVersionDocument | null = null
+      if (typeof body.attemptId === 'string') {
+        const attempt = await database.collection<AttemptDocument>('attempts').findOne({
+          _id: body.attemptId,
+          tenantId: identity.tenantId,
+          testBankId: identity.testBankId,
+          accessIdentityId: identity._id,
+        })
+        if (attempt) {
+          const reference = attempt.questions.find(
+            (item) => item.testId === body.testId && item.questionId === body.questionId
+          )
+          if (reference) {
+            version = await database.collection<TestVersionDocument>('testVersions').findOne({
+              _id: reference.versionId,
+              testId: body.testId,
+              tenantId: identity.tenantId,
+              testBankId: identity.testBankId,
+            })
+            const submitted = attempt.answers?.find(
+              (item) => item.key === `${body.testId}:${body.questionId}`
+            )
+            selectedAnswer = submitted?.answer ?? (
+              Array.isArray(body.selectedAnswer)
+                ? body.selectedAnswer.filter((value): value is string => typeof value === 'string')
+                : []
+            )
+          }
+        }
+      }
+      if (!version) {
+        version = testDocument.activeVersionId
+          ? await database.collection<TestVersionDocument>('testVersions').findOne({
+              _id: testDocument.activeVersionId,
+              testId: body.testId,
+              tenantId: identity.tenantId,
+              testBankId: identity.testBankId,
+            })
+          : null
+      }
+      const question = version?.questions.find((item) => item.id === body.questionId)
+      if (!version || !question) {
+        sendJson(response, 404, { status: 'question_not_found' })
         return
       }
       const result = await collection.insertOne({
@@ -63,6 +118,14 @@ export default async function handler(request: IncomingMessage, response: Server
         testId: body.testId,
         questionId: body.questionId,
         attemptId: typeof body.attemptId === 'string' ? body.attemptId : null,
+        versionId: version._id,
+        subject: testDocument.subject,
+        testTitle: testDocument.title,
+        question: question.question,
+        options: question.options,
+        correctAnswer: question.correct_answer,
+        selectedAnswer,
+        explanation: question.explanation,
         comment: body.comment.trim(),
         status: 'new',
         createdAt: new Date(),

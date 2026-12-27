@@ -216,6 +216,54 @@ body {
   gap: 6px;
 }
 
+.portal-feedback-page {
+  min-height: 100vh;
+  width: min(100% - 24px, 960px);
+  margin: 0 auto;
+  padding: 24px 0 40px;
+}
+
+.portal-feedback-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.portal-feedback-header h2 {
+  margin: 0;
+  text-align: center;
+}
+
+.portal-feedback-card {
+  width: 100%;
+}
+
+.portal-feedback-option {
+  padding: 3px 0;
+}
+
+@media (max-width: 575px) {
+  .portal-feedback-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .portal-feedback-header h2 {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: 22px;
+  }
+
+  .portal-feedback-header > button:first-child {
+    grid-row: 2;
+  }
+
+  .portal-feedback-header > button:last-child {
+    grid-row: 2;
+  }
+}
+
 .portal-home-identity {
   max-width: min(36vw, 220px);
   overflow: hidden;
