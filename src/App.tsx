@@ -19,7 +19,7 @@ import type {
   QuizResult,
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
-import type { GamificationProfile } from './gamification'
+import type { GamificationBadge, GamificationProfile } from './gamification'
 
 type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print' | 'help'
 
@@ -104,6 +104,7 @@ export default function App() {
   const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
   const [gamification, setGamification] = useState<GamificationProfile | null>(null)
+  const [gamificationBadges, setGamificationBadges] = useState<GamificationBadge[]>([])
 
   useEffect(() => {
     let active = true
@@ -176,12 +177,16 @@ export default function App() {
       return
     }
     try {
-      const response = await apiRequest<{ status: string; profile: GamificationProfile }>(
-        '/api/gamification/profile'
-      )
+      const response = await apiRequest<{
+        status: string
+        profile: GamificationProfile
+        badges: GamificationBadge[]
+      }>('/api/gamification/profile')
       setGamification(response.profile)
+      setGamificationBadges(response.badges)
     } catch {
       setGamification(null)
+      setGamificationBadges([])
     }
   }, [identity])
 
@@ -330,6 +335,7 @@ export default function App() {
     setResultQuestions(response.questions)
     setQuizResult(response.result)
     if (response.gamification) setGamification(response.gamification)
+    void loadGamification()
     setAttemptId(null)
     setView('results')
   }
@@ -441,6 +447,7 @@ export default function App() {
         }
         sources={sources}
         gamification={gamification}
+        gamificationBadges={gamificationBadges}
         loggingOut={loggingOut}
         tenantSwitching={tenantSwitching}
         onSelectLearn={() => setView('learn')}

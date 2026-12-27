@@ -3,6 +3,7 @@ import { getGamificationProfile, ensureGamificationIndexes } from '../../server/
 import { getRequestIdentity } from '../../server/request-identity.js'
 import { getDatabase } from '../../server/mongodb.js'
 import { sendJson } from '../../server/http.js'
+import { GAMIFICATION_BADGES } from '../../server/gamification-badges.js'
 
 export default async function handler(
   request: IncomingMessage,
@@ -25,7 +26,14 @@ export default async function handler(
 
     await ensureGamificationIndexes(database)
     const profile = await getGamificationProfile(database, identity)
-    sendJson(response, 200, { status: 'ok', profile })
+    sendJson(response, 200, {
+      status: 'ok',
+      profile,
+      badges: GAMIFICATION_BADGES.map((badge) => ({
+        ...badge,
+        earned: profile.badges.includes(badge.id),
+      })),
+    })
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError'
     console.error(`Gamification profile failed (${errorName}).`)

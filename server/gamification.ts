@@ -1,5 +1,6 @@
 import type { ClientSession, Db } from 'mongodb'
 import type { ActiveAccessIdentity } from './auth.js'
+import { GAMIFICATION_BADGES } from './gamification-badges.js'
 
 export type GamificationEventType = 'learning_answer' | 'quiz_submission'
 
@@ -35,6 +36,16 @@ export interface GamificationEventDocument {
   xp: number
   actions: number
   occurredAt: Date
+}
+
+export interface GamificationBadgeAwardDocument {
+  _id: string
+  profileId: string
+  badgeId: string
+  accessIdentityId: ActiveAccessIdentity['_id']
+  tenantId: string
+  testBankId: string
+  awardedAt: Date
 }
 
 export interface GamificationProfile {
@@ -88,6 +99,13 @@ export async function ensureGamificationIndexes(database: Db): Promise<void> {
       ),
       database.collection('gamificationEvents').createIndex(
         { tenantId: 1, testBankId: 1, accessIdentityId: 1, occurredAt: -1 }
+      ),
+      database.collection('gamificationBadgeAwards').createIndex(
+        { profileId: 1, badgeId: 1 },
+        { unique: true }
+      ),
+      database.collection('gamificationBadgeAwards').createIndex(
+        { tenantId: 1, testBankId: 1, accessIdentityId: 1, awardedAt: -1 }
       ),
     ])
       .then(() => undefined)
@@ -202,13 +220,13 @@ export async function applyGamificationAward(
     profile.longestStreak = Math.max(profile.longestStreak, profile.streak)
   }
 
-  const badges = new Set(profile.badges)
-  if (profile.learningAnswers > 0) badges.add('first-learning-answer')
-  if (profile.quizSubmissions > 0) badges.add('first-quiz')
-  if (profile.streak >= 3) badges.add('streak-3')
-  if (profile.streak >= 7) badges.add('streak-7')
-  if (profile.level >= 5) badges.add('level-5')
-  profile.badges = [...badges]
+  const eligibleBadgeIds = new Set(profile.badges)
+  if (profile.learningAnswers > 0) eligibleBadgeIds.add('first-learning-answer')
+  if (profile.quizSubmissions > 0) eligibleBadgeIds.add('first-quiz')
+  if (profile.streak >= 3) eligibleBadgeIds.add('streak-3')
+  if (profile.streak >= 7) eligibleBadgeIds.add('streak-7')
+  if (profile.level >= 5) eligibleBadgeIds.add('level-5')
+  profile.badges = [...eligibleBadgeIds]
 
   await events.insertOne({
     _id: eventKey,
@@ -222,6 +240,25 @@ export async function applyGamificationAward(
     actions,
     occurredAt,
   }, { session })
+  const badgeAwards = database.collection<GamificationBadgeAwardDocument>('gamificationBadgeAwards')
+  for (const badge of GAMIFICATION_BADGES) {
+    if (!profile.badges.includes(badge.id)) continue
+    await badgeAwards.updateOne(
+      { profileId: profile._id, badgeId: badge.id },
+      {
+        $setOnInsert: {
+          _id: `${profile._id}:${badge.id}`,
+          profileId: profile._id,
+          badgeId: badge.id,
+          accessIdentityId: identity._id,
+          tenantId: identity.tenantId,
+          testBankId: identity.testBankId,
+          awardedAt: occurredAt,
+        },
+      },
+      { upsert: true, session }
+    )
+  }
   const profileUpdate = { ...profile } as Partial<GamificationProfileDocument> & { _id?: string }
   delete profileUpdate._id
   await profiles.updateOne(

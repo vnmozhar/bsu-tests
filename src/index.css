@@ -124,6 +124,32 @@ body {
   text-align: center;
 }
 
+.portal-gamification-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.portal-gamification-badge {
+  border: 1px solid #d9d9d9;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.portal-gamification-badge.earned {
+  border-color: #52c41a;
+  background: #f6ffed;
+  color: #389e0d;
+}
+
+.portal-gamification-badge.locked {
+  color: #8c8c8c;
+  background: #fafafa;
+}
+
 .portal-home-identity {
   max-width: min(36vw, 220px);
   overflow: hidden;

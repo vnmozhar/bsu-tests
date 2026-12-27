@@ -13,7 +13,7 @@ import {
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
-import type { GamificationProfile } from '../gamification'
+import type { GamificationBadge, GamificationProfile } from '../gamification'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -28,6 +28,7 @@ interface Props {
   tenantSwitching: boolean
   sources: QuestionSource[]
   gamification: GamificationProfile | null
+  gamificationBadges: GamificationBadge[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
   onSelectTenant: (tenantId: string) => void
@@ -48,6 +49,7 @@ export default function HomePage({
   tenantSwitching,
   sources,
   gamification,
+  gamificationBadges,
   onSelectLearn,
   onSelectQuiz,
   onSelectTenant,
@@ -185,6 +187,20 @@ export default function HomePage({
               <Title level={4} style={{ margin: 0 }}>{gamification.streak} дн.</Title>
             </div>
           </div>
+          {gamificationBadges.length > 0 && (
+            <div className="portal-gamification-badges" aria-label="Бейджи">
+              {gamificationBadges.map((badge) => (
+                <Tooltip key={badge.id} title={badge.description}>
+                  <span
+                    className={`portal-gamification-badge ${badge.earned ? 'earned' : 'locked'}`}
+                    aria-label={`${badge.title}: ${badge.earned ? 'получен' : 'не получен'}`}
+                  >
+                    {badge.title}
+                  </span>
+                </Tooltip>
+              ))}
+            </div>
+          )}
         </Card>
       )}
 
