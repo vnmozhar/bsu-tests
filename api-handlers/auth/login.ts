@@ -7,8 +7,6 @@ import {
   getClientIp,
   getAvailableTenants,
   getLoginRateLimitExpiry,
-  hashAccessKey,
-  isLegacyAccessKeyHash,
   isValidIdentifier,
   normalizeIdentifier,
   normalizeAccessIdentity,
@@ -107,16 +105,6 @@ export default async function handler(
     }
 
     const normalizedIdentity = normalizeAccessIdentity(identity)
-    if (isLegacyAccessKeyHash(identity.accessKeyHash)) {
-      const accessKeyHash = await hashAccessKey(accessKey)
-      await database
-        .collection<AccessIdentity>('accessIdentities')
-        .updateOne(
-          { _id: identity._id, accessKeyHash: identity.accessKeyHash },
-          { $set: { accessKeyHash } }
-        )
-    }
-
     const tenants = await getAvailableTenants(database, normalizedIdentity)
     const activeTenantId = tenants.length === 1 ? tenants[0]._id : null
     const session = await createSession(database, normalizedIdentity, activeTenantId)

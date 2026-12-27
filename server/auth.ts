@@ -162,22 +162,10 @@ export async function hashAccessKey(accessKey: string): Promise<string> {
   return `scrypt$${SCRYPT_COST}$${SCRYPT_BLOCK_SIZE}$${SCRYPT_PARALLELIZATION}$${salt.toString('base64url')}$${hash.toString('base64url')}`
 }
 
-export function isLegacyAccessKeyHash(storedHash: string | undefined): boolean {
-  return typeof storedHash === 'string' && /^[a-f0-9]{64}$/i.test(storedHash)
-}
-
 export async function verifyAccessKey(
   storedHash: string | undefined,
   accessKey: string
 ): Promise<boolean> {
-  if (typeof storedHash === 'string' && isLegacyAccessKeyHash(storedHash)) {
-    const expectedHash = Buffer.from(storedHash, 'hex')
-    const suppliedHash = Buffer.from(createHash('sha256').update(accessKey, 'utf8').digest('hex'), 'hex')
-    const matches = timingSafeEqual(expectedHash, suppliedHash)
-    await deriveAccessKeyHash(accessKey, DUMMY_SCRYPT_SALT)
-    return matches
-  }
-
   const parts = storedHash?.split('$')
   const validScryptHash =
     parts?.length === 6 &&
