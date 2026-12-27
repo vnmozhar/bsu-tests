@@ -276,6 +276,9 @@ function makeDocument(
     styles: {
       pageHeading: { fontSize: 15, bold: true },
       variantCode: { fontSize: 14, bold: true, alignment: 'right' },
+      compactPageHeading: { fontSize: 8.5, bold: true, noWrap: true },
+      compactVariantCode: { fontSize: 8.5, bold: true, alignment: 'right', noWrap: true },
+      compactIdentityLine: { fontSize: 6.5, noWrap: true },
       identityLine: { fontSize: 7, margin: [0, 0, 0, 8], noWrap: true },
       question: { fontSize: 9.5, lineHeight: 1.15 },
       instruction: { fontSize: 8, color: '#475569', margin: [0, 2, 0, 3] },
@@ -289,6 +292,33 @@ function makeDocument(
   }
 }
 
+function compactSheetHeader(
+  subject: string,
+  variantCode: string,
+  includeIdentity: boolean,
+  pageBreak = false
+): Content {
+  return {
+    columns: includeIdentity
+      ? [
+          { text: subject, style: 'compactPageHeading', width: '*' },
+          {
+            text: 'ФИО: ____________________________________    Группа: ______________    Дата: ______________',
+            style: 'compactIdentityLine',
+            width: 330,
+          },
+          { text: `Вариант ${variantCode}`, style: 'compactVariantCode', width: 72 },
+        ]
+      : [
+          { text: subject, style: 'compactPageHeading', width: '*' },
+          { text: `Вариант ${variantCode}`, style: 'compactVariantCode', width: 72 },
+        ],
+    columnGap: 8,
+    margin: [0, 0, 0, 8],
+    ...(pageBreak ? { pageBreak: 'before' as const } : {}),
+  } as Content
+}
+
 export function createStudentDocument(
   subject: string,
   variants: PrintVariant[],
@@ -300,20 +330,9 @@ export function createStudentDocument(
   for (const variant of variants) {
     const pages = groupQuestionsIntoPages(variant.questions, questionsPerPage)
     for (const page of pages) {
-      content.push({
-        columns: [
-          { text: subject, style: 'pageHeading' },
-          { text: `Вариант ${variant.code}`, style: 'variantCode' },
-        ],
-        margin: [0, 0, 0, 8],
-        ...(pageNumber > 0 ? { pageBreak: 'before' as const } : {}),
-      })
-      if (pageNumber === 0) {
-        content.push({
-          text: 'ФИО: ____________________________________    Группа: ______________    Дата: ______________',
-          style: 'identityLine',
-        })
-      }
+      content.push(
+        compactSheetHeader(subject, variant.code, pageNumber % 2 === 0, pageNumber > 0)
+      )
       content.push({
         columns: [
           {
@@ -379,20 +398,9 @@ export function createStudentDocumentForSheets(
           `Вариант ${variant.code}: вопросы не помещаются на стороне листа при ${sheetCount} двусторонних листах. Увеличьте число листов или сократите текст/варианты.`
         )
       }
-      content.push({
-        columns: [
-          { text: subject, style: 'pageHeading' },
-          { text: `Вариант ${variant.code}`, style: 'variantCode' },
-        ],
-        margin: [0, 0, 0, 8],
-        ...(pageNumber > 0 ? { pageBreak: 'before' as const } : {}),
-      })
-      if (pageNumber === 0) {
-        content.push({
-          text: 'ФИО: ____________________________________    Группа: ______________    Дата: ______________',
-          style: 'identityLine',
-        })
-      }
+      content.push(
+        compactSheetHeader(subject, variant.code, pageNumber % 2 === 0, pageNumber > 0)
+      )
       content.push({
         columns: [
           {
