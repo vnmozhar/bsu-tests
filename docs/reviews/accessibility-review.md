@@ -1,6 +1,6 @@
 # Read-only accessibility review веб-портала
 
-Дата: 2026-12-27.  
+Дата: 2026-12-27.
 Режим: read-only review документации, frontend/static evidence и ограниченного
 локального runtime. Не выполнялись миграции, write-команды БД, изменения кода,
 конфигурации, deploy, commit или push.
