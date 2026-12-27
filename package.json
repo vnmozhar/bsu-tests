@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:vercel": "dotenv run --file .env.local --override -- npx vercel dev --listen 3000",
+    "dev:vercel": "NODE_ENV=development dotenv run --file .env.local -- npx vercel dev --listen 3000",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "check:atlas": "node scripts/check-atlas.mjs",
@@ -17,7 +17,8 @@
     "migrate:tenants": "node scripts/migrate-tenants.mjs",
     "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs && node --experimental-strip-types scripts/check-editor-draft.mjs",
     "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs && node scripts/check-test-pdf-layout.mjs",
-    "capture:help:screenshots": "node scripts/capture-help-screenshots.mjs"
+    "capture:help:screenshots": "node scripts/capture-help-screenshots.mjs",
+    "dev:role-login": "node scripts/dev-role-login.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
