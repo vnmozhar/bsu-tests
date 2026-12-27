@@ -151,7 +151,7 @@ export default async function handler(
       answer
     )
 
-    if (typeof body.learningSessionId === 'string' && answer.length > 0) {
+    if (typeof body.learningSessionId === 'string') {
       const client = await getMongoClient()
       const session = client.startSession()
       try {
