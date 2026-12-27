@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Checkbox, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { apiRequest } from '../utils/api'
 
@@ -32,6 +32,7 @@ export default function FeedbackPage({ canReview, onBack }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [responses, setResponses] = useState<Record<string, string>>({})
+  const [showResolved, setShowResolved] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -70,13 +71,20 @@ export default function FeedbackPage({ canReview, onBack }: Props) {
         <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>Обновить</Button>
       </header>
       {error && <Alert type="error" showIcon message={error} />}
+      <div style={{ marginBottom: 12 }}>
+        <Checkbox checked={showResolved} onChange={(event) => setShowResolved(event.target.checked)}>
+          Показать обработанные
+        </Checkbox>
+      </div>
       {loading ? (
         <div className="portal-editor-loading"><Spin size="large" /></div>
-      ) : feedback.length === 0 ? (
+      ) : feedback.filter((item) => showResolved || item.status === 'new' || item.status === 'reviewed').length === 0 ? (
         <Empty description={canReview ? 'Комментариев пока нет' : 'Вы ещё не оставляли комментариев'} />
       ) : (
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          {feedback.map((item) => (
+          {feedback
+            .filter((item) => showResolved || item.status === 'new' || item.status === 'reviewed')
+            .map((item) => (
             <Card key={item._id} className="portal-feedback-card">
               <Space direction="vertical" size={10} style={{ width: '100%' }}>
                 <Space wrap>
@@ -125,7 +133,7 @@ export default function FeedbackPage({ canReview, onBack }: Props) {
                 )}
               </Space>
             </Card>
-          ))}
+            ))}
         </Space>
       )}
     </main>

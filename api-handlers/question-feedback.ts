@@ -29,6 +29,9 @@ export default async function handler(request: IncomingMessage, response: Server
       ).sort({ createdAt: -1 }).toArray()
       sendJson(response, 200, {
         status: 'ok',
+        activeCount: feedback.filter((item) =>
+          item.status === 'new' || item.status === 'reviewed'
+        ).length,
         feedback: feedback.map((item) => ({
           ...item,
           _id: String(item._id),

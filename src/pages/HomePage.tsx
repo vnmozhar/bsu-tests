@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover } from 'antd'
+import { Badge, Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover } from 'antd'
 import {
   ReadOutlined,
   TrophyOutlined,
@@ -50,6 +50,7 @@ interface Props {
   onSelectHelp: () => void
   onSelectFeedback: () => void
   onLogout: () => void
+  feedbackCount: number
 }
 
 export default function HomePage({
@@ -72,6 +73,7 @@ export default function HomePage({
   onSelectHelp,
   onSelectFeedback,
   onLogout,
+  feedbackCount,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const isBusy = loggingOut || tenantSwitching
@@ -142,14 +144,16 @@ export default function HomePage({
           />
         </Tooltip>
         <Tooltip title="Комментарии к вопросам" placement="left">
-          <Button
-            shape="circle"
-            aria-label="Комментарии к вопросам"
-            icon={<MessageOutlined />}
-            disabled={isBusy}
-            onClick={onSelectFeedback}
-            className="portal-home-action"
-          />
+          <Badge count={feedbackCount} size="small" overflowCount={99}>
+            <Button
+              shape="circle"
+              aria-label="Комментарии к вопросам"
+              icon={<MessageOutlined />}
+              disabled={isBusy}
+              onClick={onSelectFeedback}
+              className="portal-home-action"
+            />
+          </Badge>
         </Tooltip>
         <Tooltip title="История попыток" placement="left">
           <Button

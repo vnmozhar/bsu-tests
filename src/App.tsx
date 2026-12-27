@@ -107,6 +107,7 @@ export default function App() {
   const [feedbackAttemptId, setFeedbackAttemptId] = useState<string | null>(null)
   const [gamification, setGamification] = useState<GamificationProfile | null>(null)
   const [gamificationBadges, setGamificationBadges] = useState<GamificationBadge[]>([])
+  const [feedbackCount, setFeedbackCount] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -199,6 +200,16 @@ export default function App() {
   useEffect(() => {
     void loadGamification()
   }, [loadGamification])
+
+  useEffect(() => {
+    if (!identity?.activeTenantId) {
+      setFeedbackCount(0)
+      return
+    }
+    void apiRequest<{ status: string; activeCount: number }>('/api/question-feedback')
+      .then((response) => setFeedbackCount(response.activeCount))
+      .catch(() => setFeedbackCount(0))
+  }, [identity, view])
 
   const handleLogin = async (identifier: string, accessKey: string) => {
     const response = await apiRequest<LoginResponse>('/api/auth/login', {
@@ -475,6 +486,7 @@ export default function App() {
         onSelectEditor={() => setView('editor')}
         onSelectHelp={() => setView('help')}
         onSelectFeedback={() => setView('feedback')}
+        feedbackCount={feedbackCount}
         onLogout={() => void handleLogout()}
       />
     )
