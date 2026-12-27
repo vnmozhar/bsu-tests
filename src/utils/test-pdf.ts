@@ -26,7 +26,7 @@ const QUESTION_COLUMN_WIDTH =
 const MIN_QUESTION_FONT_SIZE = 5.5
 const MAX_QUESTION_FONT_SIZE = 14
 const DEFAULT_QUESTIONS_PER_PAGE = 10
-const ESTIMATE_SAFETY_FACTOR = 1.2
+const ESTIMATE_SAFETY_FACTOR = 1.05
 
 export interface NumberedQuestion {
   question: PrintQuestion
@@ -81,6 +81,16 @@ function splitQuestionColumns(
       left: questions,
       right: [],
       height: estimateQuestionHeight(questions[0], fontSize),
+    }
+  }
+
+  if (questions.length <= 6) {
+    const allLeftHeight = questions.reduce(
+      (total, question) => total + estimateQuestionHeight(question, fontSize),
+      0
+    )
+    if (allLeftHeight <= PAGE_QUESTION_AREA) {
+      return { left: questions, right: [], height: allLeftHeight }
     }
   }
 
@@ -223,7 +233,7 @@ function questionCell(
       },
       ...options,
     ],
-    margin: [7, 6, 7, 6],
+    margin: [7, 6, 7, 0],
     verticalAlignment: 'top',
   }
 }

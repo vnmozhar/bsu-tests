@@ -21,7 +21,13 @@ const server = await createServer({
 })
 
 try {
-  const { balanceQuestionCounts, createStudentDocument, groupQuestionsIntoPages, TEST_PDF_PAGE_MARGINS } =
+  const {
+    balanceQuestionCounts,
+    createStudentDocument,
+    createStudentDocumentForSheets,
+    groupQuestionsIntoPages,
+    TEST_PDF_PAGE_MARGINS,
+  } =
     await server.ssrLoadModule('/src/utils/test-pdf.ts')
 
   assert.deepEqual(balanceQuestionCounts(22, 4), [6, 6, 5, 5])
@@ -72,6 +78,10 @@ try {
   assert.equal(
     await renderPageCount(createStudentDocument('Demo', [shortVariant], 5)),
     4
+  )
+  assert.equal(
+    await renderPageCount(createStudentDocumentForSheets('Demo', [shortVariant], 1)),
+    2
   )
 
   const longQuestions = questions.slice(0, 12).map((question) => ({
