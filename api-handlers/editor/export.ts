@@ -162,12 +162,38 @@ export default async function handler(
       return
     }
 
-    if (testId) filter._id = testId
-    const tests = await database
+    const selectedSubjectsForExport = [...new Set(
+      url.searchParams
+        .getAll('subject')
+        .map((subject) => subject.trim())
+        .filter(Boolean)
+    )]
+    const selectedTestIdsForExport = [...new Set(url.searchParams.getAll('testId'))]
+    const isFilteredExport =
+      (format === 'json' || format === 'csv') &&
+      (selectedSubjectsForExport.length > 0 || selectedTestIdsForExport.length > 0)
+
+    if (testId && !isFilteredExport) filter._id = testId
+
+    let tests = await database
       .collection<TestDocument>('tests')
       .find(filter)
       .sort({ subject: 1, title: 1 })
       .toArray()
+
+    if (isFilteredExport) {
+        const candidateIds = tests.map((test) => test._id)
+        const drafts = await database.collection<EditorDraftDocument>('testDrafts').find({
+          _id: { $in: candidateIds },
+          testBankId: identity.testBankId,
+          tenantId: identity.tenantId,
+        }, { projection: { _id: 1, subject: 1 } }).toArray()
+        const draftSubjectById = new Map(drafts.map((draft) => [draft._id, draft.subject]))
+        tests = tests.filter((test) =>
+          selectedTestIdsForExport.includes(test._id) ||
+          selectedSubjectsForExport.includes(draftSubjectById.get(test._id) ?? test.subject)
+        )
+    }
     if (testId && tests.length === 0) {
       sendJson(response, 404, { status: 'test_not_found' })
       return
@@ -204,7 +230,7 @@ export default async function handler(
     const content = format === 'json'
       ? JSON.stringify(testPackage, null, 2)
       : editorPackageToCsv(testPackage)
-    const filename = testId
+    const filename = testId && !isFilteredExport
       ? `test-${testId}.${format}`
       : `test-bank-${identity.testBankId}.${format}`
 

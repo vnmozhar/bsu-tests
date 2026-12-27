@@ -638,6 +638,12 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [changingTestId, setChangingTestId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [exportingFormat, setExportingFormat] = useState<ImportFormat | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportFormat, setExportFormat] = useState<ImportFormat>('json')
+  const [exportCatalog, setExportCatalog] = useState<EditorTestSummary[]>([])
+  const [exportCatalogLoading, setExportCatalogLoading] = useState(false)
+  const [exportSubjects, setExportSubjects] = useState<string[]>([])
+  const [exportTestIds, setExportTestIds] = useState<string[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -949,20 +955,90 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     }
   }
 
+  const openExport = async (format: ImportFormat) => {
+    setExportFormat(format)
+    setExportSubjects([])
+    setExportTestIds([])
+    setExportOpen(true)
+    setExportCatalogLoading(true)
+    try {
+      const subjectRequests = subjects.map(async (subject) => {
+        const [active, archived] = await Promise.all([
+          apiRequest<{ status: string; tests: EditorTestSummary[] }>(
+            `/api/editor/tests?${new URLSearchParams({ subject, status: 'active' }).toString()}`
+          ),
+          apiRequest<{ status: string; tests: EditorTestSummary[] }>(
+            `/api/editor/tests?${new URLSearchParams({ subject, status: 'archived' }).toString()}`
+          ),
+        ])
+        return [...active.tests, ...archived.tests]
+      })
+      const groups = await Promise.all(subjectRequests)
+      const testsById = new Map(groups.flat().map((test) => [test.id, test]))
+      setExportCatalog([...testsById.values()].sort((left, right) =>
+        `${left.subject}\0${left.title}`.localeCompare(`${right.subject}\0${right.title}`, 'ru')
+      ))
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setExportCatalogLoading(false)
+    }
+  }
+
+  const toggleExportSubject = (subject: string, checked: boolean) => {
+    setExportSubjects((current) =>
+      checked ? [...new Set([...current, subject])] : current.filter((value) => value !== subject)
+    )
+    setExportTestIds((current) =>
+      current.filter((testId) =>
+        !exportCatalog.some((test) => test.id === testId && test.subject === subject)
+      )
+    )
+  }
+
+  const toggleExportTest = (subject: string, testId: string, checked: boolean) => {
+    if (exportSubjects.includes(subject)) {
+      if (!checked) {
+        setExportSubjects((current) => current.filter((value) => value !== subject))
+        setExportTestIds((current) => [
+          ...new Set([
+            ...current,
+            ...exportCatalog
+              .filter((test) => test.subject === subject && test.id !== testId)
+              .map((test) => test.id),
+          ]),
+        ])
+      }
+      return
+    }
+
+    setExportTestIds((current) =>
+      checked ? [...new Set([...current, testId])] : current.filter((id) => id !== testId)
+    )
+  }
+
   const exportBank = async (format: ImportFormat) => {
+    if (exportSubjects.length === 0 && exportTestIds.length === 0) {
+      setError('Выберите предмет или темы для экспорта.')
+      return
+    }
     setExportingFormat(format)
     setError('')
     try {
+      const params = new URLSearchParams({ format })
+      exportSubjects.forEach((subject) => params.append('subject', subject))
+      exportTestIds.forEach((testId) => params.append('testId', testId))
       const response = await apiRequest<{
         status: string
         filename: string
         content: string
-      }>(`/api/editor/export?format=${format}`)
+      }>(`/api/editor/export?${params.toString()}`)
       downloadText(
         response.filename,
         response.content,
         format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8'
       )
+      setExportOpen(false)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -1102,7 +1178,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               icon={<DownloadOutlined />}
               loading={exportingFormat === 'json'}
               disabled={isBusy && exportingFormat !== 'json'}
-              onClick={() => void exportBank('json')}
+              onClick={() => void openExport('json')}
             >
               Экспорт JSON
             </Button>
@@ -1110,7 +1186,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               icon={<DownloadOutlined />}
               loading={exportingFormat === 'csv'}
               disabled={isBusy && exportingFormat !== 'csv'}
-              onClick={() => void exportBank('csv')}
+              onClick={() => void openExport('csv')}
             >
               Экспорт CSV
             </Button>
@@ -1471,6 +1547,71 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
             />
           </label>
         </Space>
+      </Modal>
+
+      <Modal
+        title={`Экспорт ${exportFormat.toUpperCase()}`}
+        open={exportOpen}
+        closable={!exportingFormat}
+        keyboard={!exportingFormat}
+        onCancel={() => {
+          if (!exportingFormat) setExportOpen(false)
+        }}
+        onOk={() => void exportBank(exportFormat)}
+        okText={`Экспортировать ${exportFormat.toUpperCase()}`}
+        cancelText="Отмена"
+        confirmLoading={exportingFormat !== null}
+        okButtonProps={{
+          disabled: exportingFormat !== null || (exportSubjects.length === 0 && exportTestIds.length === 0),
+        }}
+        width="min(720px, calc(100vw - 24px))"
+      >
+        {exportCatalogLoading ? (
+          <Spin />
+        ) : (
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Paragraph type="secondary">
+              Отметьте предмет целиком или разверните его и выберите отдельные темы.
+            </Paragraph>
+            {subjects.map((subject) => {
+              const subjectTests = exportCatalog.filter((test) => test.subject === subject)
+              const subjectSelected = exportSubjects.includes(subject)
+              const subjectTestIds = subjectTests
+                .filter((test) => exportTestIds.includes(test.id))
+                .map((test) => test.id)
+              return (
+                <div key={subject} style={{ borderBottom: '1px solid #f0f0f0', paddingBottom: 12 }}>
+                  <Checkbox
+                    checked={subjectSelected}
+                    indeterminate={!subjectSelected && subjectTestIds.length > 0}
+                    onChange={(event) => toggleExportSubject(subject, event.target.checked)}
+                  >
+                    <Text strong>{subject}</Text>
+                  </Checkbox>
+                  <Space direction="vertical" size={6} style={{ width: '100%', padding: '8px 0 0 24px' }}>
+                    {subjectTests.map((test) => {
+                      const checked = subjectSelected || exportTestIds.includes(test.id)
+                      return (
+                        <Checkbox
+                          key={test.id}
+                          checked={checked}
+                          onChange={(event) =>
+                            toggleExportTest(subject, test.id, event.target.checked)
+                          }
+                        >
+                          {test.title}
+                        </Checkbox>
+                      )
+                    })}
+                    {subjectTests.length === 0 && (
+                      <Text type="secondary">Нет тем в этом предмете</Text>
+                    )}
+                  </Space>
+                </div>
+              )
+            })}
+          </Space>
+        )}
       </Modal>
 
       <Modal
