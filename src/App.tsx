@@ -103,6 +103,7 @@ export default function App() {
   const [abandoningAttempt, setAbandoningAttempt] = useState(false)
   const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
+  const [feedbackAttemptId, setFeedbackAttemptId] = useState<string | null>(null)
   const [gamification, setGamification] = useState<GamificationProfile | null>(null)
   const [gamificationBadges, setGamificationBadges] = useState<GamificationBadge[]>([])
 
@@ -320,6 +321,7 @@ export default function App() {
 
   const handleSubmit = async (answers: Record<string, string[]>) => {
     if (!attemptId) throw new Error('No active attempt.')
+    const submittedAttemptId = attemptId
     const submittedAnswers = Object.entries(answers).map(([key, answer]) => {
       const separator = key.lastIndexOf(':')
       return {
@@ -334,6 +336,7 @@ export default function App() {
     })
     setResultQuestions(response.questions)
     setQuizResult(response.result)
+    setFeedbackAttemptId(submittedAttemptId)
     if (response.gamification) setGamification(response.gamification)
     void loadGamification()
     setAttemptId(null)
@@ -488,6 +491,7 @@ export default function App() {
         questions={resultQuestions}
         result={quizResult}
         gamification={gamification}
+        feedbackAttemptId={feedbackAttemptId}
         onRestart={() => setView('setup')}
         onGoHome={handleGoHome}
       />

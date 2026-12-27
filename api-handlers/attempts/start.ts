@@ -14,6 +14,7 @@ import {
 } from '../../server/attempts.js'
 import { getRequestIdentity } from '../../server/request-identity.js'
 import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
+import { isTestVisibleToIdentity } from '../../server/assignments.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -86,6 +87,13 @@ export default async function handler(
     }
 
     const selected = shuffle([...pool]).slice(0, body.questionCount as number)
+    const testIds = [...new Set(selected.map((reference) => reference.testId))]
+    for (const testId of testIds) {
+      if (!await isTestVisibleToIdentity(database, identity.tenantId, identity.testBankId, identity.identifier, testId)) {
+        sendJson(response, 403, { status: 'test_not_assigned' })
+        return
+      }
+    }
     const attemptId = randomUUID()
     const startedAt = new Date()
     const attempt: AttemptDocument = {

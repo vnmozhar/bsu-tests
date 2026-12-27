@@ -12,6 +12,8 @@ import {
   Statistic,
   Tag,
   Typography,
+  Modal,
+  Input,
 } from 'antd'
 import {
   BookOutlined,
@@ -26,6 +28,7 @@ import {
 } from '@ant-design/icons'
 import type { AnswerReview, QuizResult } from '../types'
 import type { GamificationProfile } from '../gamification'
+import { apiRequest } from '../utils/api'
 
 const { Paragraph, Text, Title } = Typography
 const { useBreakpoint } = Grid
@@ -34,6 +37,7 @@ interface Props {
   questions: AnswerReview[]
   result: QuizResult
   gamification: GamificationProfile | null
+  feedbackAttemptId: string | null
   onRestart: () => void
   onGoHome: () => void
 }
@@ -45,10 +49,15 @@ function getGrade(percent: number): { label: string; color: string } {
   return { label: 'Нужно улучшить', color: '#ff4d4f' }
 }
 
-export default function ResultsPage({ questions, result, gamification, onRestart, onGoHome }: Props) {
+export default function ResultsPage({ questions, result, gamification, feedbackAttemptId, onRestart, onGoHome }: Props) {
   const screens = useBreakpoint()
   const isMobile = !screens.sm
   const [expanded, setExpanded] = useState<number[]>([])
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackQuestion, setFeedbackQuestion] = useState<AnswerReview | null>(null)
+  const [feedbackComment, setFeedbackComment] = useState('')
+  const [feedbackSaving, setFeedbackSaving] = useState(false)
+  const [feedbackMessage, setFeedbackMessage] = useState('')
   const grade = getGrade(result.percent)
 
   const toggleExplanation = (index: number) => {
@@ -57,6 +66,30 @@ export default function ResultsPage({ questions, result, gamification, onRestart
         ? current.filter((value) => value !== index)
         : [...current, index]
     )
+  }
+
+  const submitFeedback = async () => {
+    if (!feedbackQuestion || feedbackComment.trim().length < 3) return
+    setFeedbackSaving(true)
+    setFeedbackMessage('')
+    try {
+      await apiRequest('/api/question-feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          testId: feedbackQuestion.testId,
+          questionId: feedbackQuestion.id,
+          attemptId: feedbackAttemptId,
+          comment: feedbackComment.trim(),
+        }),
+      })
+      setFeedbackOpen(false)
+      setFeedbackComment('')
+      setFeedbackMessage('Комментарий отправлен на проверку.')
+    } catch {
+      setFeedbackMessage('Не удалось отправить комментарий.')
+    } finally {
+      setFeedbackSaving(false)
+    }
   }
 
   return (
@@ -189,10 +222,45 @@ export default function ResultsPage({ questions, result, gamification, onRestart
                     )}
                   </>
                 )}
+                <Button
+                  type="link"
+                  onClick={() => {
+                    setFeedbackQuestion(review)
+                    setFeedbackComment('')
+                    setFeedbackOpen(true)
+                  }}
+                >
+                  Комментарий к вопросу
+                </Button>
               </div>
             </div>
           ))}
         </Card>
+
+        {feedbackMessage && <Alert type="success" showIcon message={feedbackMessage} style={{ marginTop: 12 }} />}
+
+        <Modal
+          title="Комментарий к вопросу"
+          open={feedbackOpen}
+          onCancel={() => !feedbackSaving && setFeedbackOpen(false)}
+          okText="Отправить"
+          cancelText="Отмена"
+          confirmLoading={feedbackSaving}
+          okButtonProps={{ disabled: feedbackComment.trim().length < 3 }}
+          onOk={() => void submitFeedback()}
+        >
+          <Text type="secondary">
+            Опишите, в чём вы не согласны с подсвеченным ответом или пояснением.
+          </Text>
+          <Input.TextArea
+            aria-label="Комментарий к вопросу"
+            value={feedbackComment}
+            maxLength={4000}
+            rows={5}
+            style={{ marginTop: 12 }}
+            onChange={(event) => setFeedbackComment(event.target.value)}
+          />
+        </Modal>
 
         <div className="portal-bottom-action">
           <Space wrap>

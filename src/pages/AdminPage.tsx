@@ -69,6 +69,34 @@ interface TenantFormValues {
   testBankId: string
 }
 
+interface Cohort {
+  _id: string
+  tenantId: string
+  name: string
+  identityIdentifiers: string[]
+}
+
+interface AssignmentTest {
+  _id: string
+  tenantId: string
+  title: string
+  subject: string
+}
+
+interface CohortFormValues {
+  id: string
+  name: string
+  tenantId: string
+  identityIdentifiers: string[]
+}
+
+interface AssignmentFormValues {
+  id: string
+  tenantId: string
+  cohortId: string
+  testId: string
+}
+
 interface Props {
   isSuperadmin: boolean
   onBack: () => void
@@ -97,16 +125,22 @@ function getRoleLabel(role: TenantRole): string {
 export default function AdminPage({ isSuperadmin, onBack }: Props) {
   const [tenantForm] = Form.useForm<TenantFormValues>()
   const [identityForm] = Form.useForm<IdentityFormValues>()
+  const [cohortForm] = Form.useForm<CohortFormValues>()
+  const [assignmentForm] = Form.useForm<AssignmentFormValues>()
   const [tenants, setTenants] = useState<TenantOption[]>([])
   const [testBanks, setTestBanks] = useState<TestBankOption[]>([])
   const [identities, setIdentities] = useState<IdentityEntry[]>([])
+  const [cohorts, setCohorts] = useState<Cohort[]>([])
+  const [assignmentTests, setAssignmentTests] = useState<AssignmentTest[]>([])
   const [loading, setLoading] = useState(true)
   const [savingTenant, setSavingTenant] = useState(false)
   const [savingIdentity, setSavingIdentity] = useState(false)
+  const [savingCohort, setSavingCohort] = useState(false)
+  const [savingAssignment, setSavingAssignment] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const selectedMemberships = Form.useWatch('memberships', identityForm) ?? []
-  const isBusy = loading || savingTenant || savingIdentity
+  const isBusy = loading || savingTenant || savingIdentity || savingCohort || savingAssignment
 
   const tenantNames = useMemo(
     () => new Map(tenants.map((tenant) => [tenant.id, tenant.name])),
@@ -121,9 +155,15 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
         apiRequest<TenantResponse>('/api/admin/tenants'),
         apiRequest<IdentityResponse>('/api/admin/identities'),
       ])
+      const [cohortData, assignmentData] = await Promise.all([
+        apiRequest<{ status: string; cohorts: Cohort[] }>('/api/admin/cohorts'),
+        apiRequest<{ status: string; tests: AssignmentTest[] }>('/api/admin/assignments'),
+      ])
       setTenants(tenantData.tenants)
       setTestBanks(tenantData.testBanks)
       setIdentities(identityData.identities)
+      setCohorts(cohortData.cohorts)
+      setAssignmentTests(assignmentData.tests)
       identityForm.setFieldsValue({
         memberships: [{ tenantId: tenantData.tenants[0]?.id ?? '', role: 'learner' }],
       })
@@ -173,6 +213,34 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
       setError(getRequestError(requestError))
     } finally {
       setSavingIdentity(false)
+    }
+  }
+
+  const createCohort = async (values: CohortFormValues) => {
+    setSavingCohort(true)
+    try {
+      await apiRequest('/api/admin/cohorts', { method: 'POST', body: JSON.stringify(values) })
+      setNotice('Группа создана.')
+      cohortForm.resetFields()
+      await loadData()
+    } catch (requestError) {
+      setError(getRequestError(requestError))
+    } finally {
+      setSavingCohort(false)
+    }
+  }
+
+  const createAssignment = async (values: AssignmentFormValues) => {
+    setSavingAssignment(true)
+    try {
+      await apiRequest('/api/admin/assignments', { method: 'POST', body: JSON.stringify(values) })
+      setNotice('Назначение теста создано.')
+      assignmentForm.resetFields()
+      await loadData()
+    } catch (requestError) {
+      setError(getRequestError(requestError))
+    } finally {
+      setSavingAssignment(false)
     }
   }
 
@@ -300,6 +368,88 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                 )}
               </Card>
             )}
+
+            <Card title="Группы аккаунтов" className="portal-admin-card">
+              <Form form={cohortForm} layout="vertical" disabled={isBusy} onFinish={createCohort}>
+                <Row gutter={[16, 0]}>
+                  <div className="portal-admin-field">
+                    <Form.Item label="Идентификатор группы" name="id" rules={[{ required: true }]}>
+                      <Input />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field">
+                    <Form.Item label="Название" name="name" rules={[{ required: true }]}>
+                      <Input />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field portal-admin-field-wide">
+                    <Form.Item label="Тенант" name="tenantId" rules={[{ required: true }]}>
+                      <Select options={tenants.map((tenant) => ({ value: tenant.id, label: tenant.name }))} />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field portal-admin-field-wide">
+                    <Form.Item label="Аккаунты" name="identityIdentifiers" rules={[{ required: true }]}>
+                      <Select
+                        mode="multiple"
+                        showSearch
+                        optionFilterProp="label"
+                        options={identities.map((identity) => ({
+                          value: identity.identifier,
+                          label: identity.issuedFor ? `${identity.identifier} · ${identity.issuedFor}` : identity.identifier,
+                        }))}
+                      />
+                    </Form.Item>
+                  </div>
+                </Row>
+                <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={savingCohort}>
+                  Создать группу
+                </Button>
+              </Form>
+              {cohorts.length > 0 && (
+                <Space wrap style={{ marginTop: 16 }}>
+                  {cohorts.map((cohort) => (
+                    <Tag key={cohort._id}>{cohort.name}: {cohort.identityIdentifiers.length}</Tag>
+                  ))}
+                </Space>
+              )}
+            </Card>
+
+            <Card title="Назначить тест группе" className="portal-admin-card">
+              <Form form={assignmentForm} layout="vertical" disabled={isBusy} onFinish={createAssignment}>
+                <Row gutter={[16, 0]}>
+                  <div className="portal-admin-field">
+                    <Form.Item label="Идентификатор назначения" name="id" rules={[{ required: true }]}>
+                      <Input />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field">
+                    <Form.Item label="Тенант" name="tenantId" rules={[{ required: true }]}>
+                      <Select options={tenants.map((tenant) => ({ value: tenant.id, label: tenant.name }))} />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field portal-admin-field-wide">
+                    <Form.Item label="Группа" name="cohortId" rules={[{ required: true }]}>
+                      <Select options={cohorts.map((cohort) => ({ value: cohort._id, label: cohort.name }))} />
+                    </Form.Item>
+                  </div>
+                  <div className="portal-admin-field portal-admin-field-wide">
+                    <Form.Item label="Тест" name="testId" rules={[{ required: true }]}>
+                      <Select
+                        showSearch
+                        optionFilterProp="label"
+                        options={assignmentTests.map((test) => ({
+                          value: test._id,
+                          label: `${test.subject} · ${test.title}`,
+                        }))}
+                      />
+                    </Form.Item>
+                  </div>
+                </Row>
+                <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={savingAssignment}>
+                  Назначить тест
+                </Button>
+              </Form>
+            </Card>
 
             <Card title="Создать идентификатор" className="portal-admin-card">
               {tenants.length === 0 ? (

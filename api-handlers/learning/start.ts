@@ -12,6 +12,7 @@ import {
 } from '../../server/learning.js'
 import { getRequestIdentity } from '../../server/request-identity.js'
 import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
+import { isTestVisibleToIdentity } from '../../server/assignments.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -58,6 +59,13 @@ export default async function handler(
     if (!references) {
       sendJson(response, 404, { status: 'not_found' })
       return
+    }
+    const testIds = [...new Set(references.map((reference) => reference.testId))]
+    for (const testId of testIds) {
+      if (!await isTestVisibleToIdentity(database, identity.tenantId, identity.testBankId, identity.identifier, testId)) {
+        sendJson(response, 403, { status: 'test_not_assigned' })
+        return
+      }
     }
 
     const now = new Date()

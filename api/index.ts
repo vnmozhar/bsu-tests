@@ -19,6 +19,9 @@ import editorTests from '../api-handlers/editor/tests.js'
 import health from '../api-handlers/health.js'
 import learningStart from '../api-handlers/learning/start.js'
 import gamificationProfile from '../api-handlers/gamification/profile.js'
+import adminCohorts from '../api-handlers/admin/cohorts.js'
+import adminAssignments from '../api-handlers/admin/assignments.js'
+import questionFeedback from '../api-handlers/question-feedback.js'
 import { sendJson } from '../server/http.js'
 
 type ApiHandler = (request: IncomingMessage, response: ServerResponse) => Promise<void>
@@ -44,6 +47,9 @@ const handlers = new Map<string, ApiHandler>([
   ['health', health],
   ['learning/start', learningStart],
   ['gamification/profile', gamificationProfile],
+  ['admin/cohorts', adminCohorts],
+  ['admin/assignments', adminAssignments],
+  ['question-feedback', questionFeedback],
 ])
 
 export default async function handler(
