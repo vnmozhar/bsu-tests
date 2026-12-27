@@ -25,6 +25,7 @@ import {
   TrophyOutlined,
 } from '@ant-design/icons'
 import type { AnswerReview, QuizResult } from '../types'
+import type { GamificationProfile } from '../gamification'
 
 const { Paragraph, Text, Title } = Typography
 const { useBreakpoint } = Grid
@@ -32,6 +33,7 @@ const { useBreakpoint } = Grid
 interface Props {
   questions: AnswerReview[]
   result: QuizResult
+  gamification: GamificationProfile | null
   onRestart: () => void
   onGoHome: () => void
 }
@@ -43,7 +45,7 @@ function getGrade(percent: number): { label: string; color: string } {
   return { label: 'Нужно улучшить', color: '#ff4d4f' }
 }
 
-export default function ResultsPage({ questions, result, onRestart, onGoHome }: Props) {
+export default function ResultsPage({ questions, result, gamification, onRestart, onGoHome }: Props) {
   const screens = useBreakpoint()
   const isMobile = !screens.sm
   const [expanded, setExpanded] = useState<number[]>([])
@@ -76,6 +78,16 @@ export default function ResultsPage({ questions, result, onRestart, onGoHome }: 
       </header>
 
       <main className="portal-content portal-results-content">
+        {gamification && (
+          <Card size="small" style={{ marginBottom: 16, borderRadius: 12 }}>
+            <Space wrap size={[24, 12]}>
+              <Text>Уровень: <strong>{gamification.level}</strong></Text>
+              <Text>XP: <strong>{gamification.xp}</strong></Text>
+              <Text>Дневная цель: <strong>{gamification.dailyActions}/{gamification.dailyGoal}</strong></Text>
+              <Text>Серия: <strong>{gamification.streak} дн.</strong></Text>
+            </Space>
+          </Card>
+        )}
         <Card className="portal-score-card">
           <Space direction="vertical" align="center" size={18} style={{ width: '100%' }}>
             <TrophyOutlined style={{ fontSize: 54, color: grade.color }} />

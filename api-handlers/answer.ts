@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb.js'
+import { getDatabase, getMongoClient } from '../server/mongodb.js'
 import { reviewAnswer, type TestVersionDocument } from '../server/legacy-tests.js'
 import { type AttemptDocument } from '../server/attempts.js'
 import {
@@ -8,6 +8,10 @@ import {
 } from '../server/learning.js'
 import { getRequestIdentity } from '../server/request-identity.js'
 import { HttpInputError, readJsonBody, sendJson } from '../server/http.js'
+import {
+  applyGamificationAward,
+  ensureGamificationIndexes,
+} from '../server/gamification.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -55,6 +59,7 @@ export default async function handler(
     const identity = await getRequestIdentity(database, request, response)
     if (!identity) return
     await ensureLearningIndexes(database)
+    await ensureGamificationIndexes(database)
 
     let versionId: string | undefined
     if (typeof body.attemptId === 'string') {
@@ -136,18 +141,38 @@ export default async function handler(
       return
     }
 
-    sendJson(response, 200, {
-      status: 'ok',
-      review: reviewAnswer(
-        {
-          testId: body.testId,
-          questionId: question.id,
-          versionId,
-          question,
-        },
-        answer
-      ),
-    })
+    const review = reviewAnswer(
+      {
+        testId: body.testId,
+        questionId: question.id,
+        versionId,
+        question,
+      },
+      answer
+    )
+
+    if (typeof body.learningSessionId === 'string' && answer.length > 0) {
+      const client = await getMongoClient()
+      const session = client.startSession()
+      try {
+        await session.withTransaction(async () => {
+          await applyGamificationAward(
+            database,
+            identity,
+            'learning_answer',
+            `${body.learningSessionId}:${body.testId}:${body.questionId}`,
+            5,
+            1,
+            new Date(),
+            session
+          )
+        })
+      } finally {
+        await session.endSession()
+      }
+    }
+
+    sendJson(response, 200, { status: 'ok', review })
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError'
     console.error(`Answer check failed (${errorName}).`)

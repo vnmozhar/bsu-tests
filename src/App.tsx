@@ -19,6 +19,7 @@ import type {
   QuizResult,
 } from './types'
 import { ApiError, apiRequest } from './utils/api'
+import type { GamificationProfile } from './gamification'
 
 type View = 'home' | 'learn' | 'setup' | 'quiz' | 'results' | 'admin' | 'editor' | 'print' | 'help'
 
@@ -62,6 +63,7 @@ interface AttemptSubmitResponse {
   status: string
   result: QuizResult
   questions: AnswerReview[]
+  gamification?: GamificationProfile
 }
 
 interface AnswerResponse {
@@ -101,6 +103,7 @@ export default function App() {
   const [abandoningAttempt, setAbandoningAttempt] = useState(false)
   const [resultQuestions, setResultQuestions] = useState<AnswerReview[]>([])
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null)
+  const [gamification, setGamification] = useState<GamificationProfile | null>(null)
 
   useEffect(() => {
     let active = true
@@ -160,9 +163,35 @@ export default function App() {
     }
   }, [identity])
 
+  const loadGamification = useCallback(async () => {
+    if (!identity?.activeTenantId || identity.systemRole) {
+      setGamification(null)
+      return
+    }
+    const activeMembership = identity.memberships.find(
+      (membership) => membership.tenantId === identity.activeTenantId
+    )
+    if (activeMembership?.role !== 'learner') {
+      setGamification(null)
+      return
+    }
+    try {
+      const response = await apiRequest<{ status: string; profile: GamificationProfile }>(
+        '/api/gamification/profile'
+      )
+      setGamification(response.profile)
+    } catch {
+      setGamification(null)
+    }
+  }, [identity])
+
   useEffect(() => {
     if (view === 'home') void loadCatalog()
   }, [loadCatalog, view])
+
+  useEffect(() => {
+    void loadGamification()
+  }, [loadGamification])
 
   const handleLogin = async (identifier: string, accessKey: string) => {
     const response = await apiRequest<LoginResponse>('/api/auth/login', {
@@ -237,6 +266,7 @@ export default function App() {
     }
     setView('home')
     void loadCatalog()
+    void loadGamification()
   }
 
   const handleStart = async (
@@ -299,6 +329,7 @@ export default function App() {
     })
     setResultQuestions(response.questions)
     setQuizResult(response.result)
+    if (response.gamification) setGamification(response.gamification)
     setAttemptId(null)
     setView('results')
   }
@@ -409,6 +440,7 @@ export default function App() {
           )
         }
         sources={sources}
+        gamification={gamification}
         loggingOut={loggingOut}
         tenantSwitching={tenantSwitching}
         onSelectLearn={() => setView('learn')}
@@ -448,6 +480,7 @@ export default function App() {
       <ResultsPage
         questions={resultQuestions}
         result={quizResult}
+        gamification={gamification}
         onRestart={() => setView('setup')}
         onGoHome={handleGoHome}
       />

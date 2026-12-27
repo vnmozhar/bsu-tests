@@ -12,6 +12,11 @@ import {
 } from '../../server/attempts.js'
 import { getRequestIdentity } from '../../server/request-identity.js'
 import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
+import {
+  applyGamificationAward,
+  ensureGamificationIndexes,
+  type GamificationProfile,
+} from '../../server/gamification.js'
 
 interface SubmittedAnswer {
   testId: string
@@ -69,6 +74,7 @@ export default async function handler(
     const identity = await getRequestIdentity(database, request, response)
     if (!identity) return
     await ensureAttemptIndexes(database)
+    await ensureGamificationIndexes(database)
 
     const attempts = database.collection<AttemptDocument>('attempts')
     const attempt = await attempts.findOne({
@@ -170,6 +176,7 @@ export default async function handler(
     const client = await getMongoClient()
     const session = client.startSession()
     let attemptAlreadySubmitted = false
+    let gamification: GamificationProfile | undefined
     try {
       await session.withTransaction(async () => {
         const updateResult = await attempts.updateOne(
@@ -208,6 +215,16 @@ export default async function handler(
           identity,
           session
         )
+        gamification = await applyGamificationAward(
+          database,
+          identity,
+          'quiz_submission',
+          attempt._id,
+          20 + Math.round(percent / 2),
+          1,
+          submittedAt,
+          session
+        )
       })
     } catch (error) {
       if (attemptAlreadySubmitted) {
@@ -223,6 +240,7 @@ export default async function handler(
       status: 'ok',
       result: { correct, total, percent },
       questions: reviews,
+      ...(gamification ? { gamification } : {}),
     })
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError'

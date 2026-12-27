@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
+import type { GamificationProfile } from '../gamification'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -26,6 +27,7 @@ interface Props {
   loggingOut: boolean
   tenantSwitching: boolean
   sources: QuestionSource[]
+  gamification: GamificationProfile | null
   onSelectLearn: () => void
   onSelectQuiz: () => void
   onSelectTenant: (tenantId: string) => void
@@ -45,6 +47,7 @@ export default function HomePage({
   loggingOut,
   tenantSwitching,
   sources,
+  gamification,
   onSelectLearn,
   onSelectQuiz,
   onSelectTenant,
@@ -155,6 +158,35 @@ export default function HomePage({
           Учебное тестирование · {questionCount} вопросов
         </Text>
       </Space>
+
+      {gamification && (
+        <Card
+          className="portal-gamification-summary"
+          size="small"
+          style={{ width: '100%', maxWidth: 760, marginBottom: 18, borderRadius: 12 }}
+        >
+          <div className="portal-gamification-summary-grid">
+            <div>
+              <Text type="secondary">Уровень</Text>
+              <Title level={4} style={{ margin: 0 }}>{gamification.level}</Title>
+            </div>
+            <div>
+              <Text type="secondary">XP</Text>
+              <Title level={4} style={{ margin: 0 }}>{gamification.xp}</Title>
+            </div>
+            <div>
+              <Text type="secondary">Дневная цель</Text>
+              <Title level={4} style={{ margin: 0 }}>
+                {gamification.dailyActions}/{gamification.dailyGoal}
+              </Title>
+            </div>
+            <div>
+              <Text type="secondary">Серия</Text>
+              <Title level={4} style={{ margin: 0 }}>{gamification.streak} дн.</Title>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Mode cards */}
       <Row gutter={[24, 24]} justify="center" style={{ width: '100%', maxWidth: 760 }}>
