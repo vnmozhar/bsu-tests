@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Typography, Space, Row, Col, Button, Tooltip, Select } from 'antd'
+import { Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover } from 'antd'
 import {
   ReadOutlined,
   TrophyOutlined,
@@ -10,12 +10,24 @@ import {
   SettingOutlined,
   EditOutlined,
   QuestionCircleOutlined,
+  CalendarOutlined,
+  FireOutlined,
+  CrownOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
 import type { GamificationBadge, GamificationProfile } from '../gamification'
 
 const { Title, Text, Paragraph } = Typography
+
+function GamificationBadgeIcon({ icon }: { icon: string }) {
+  if (icon === 'learn') return <ReadOutlined />
+  if (icon === 'quiz') return <TrophyOutlined />
+  if (icon === 'streak') return <FireOutlined />
+  if (icon === 'week') return <CalendarOutlined />
+  if (icon === 'level') return <CrownOutlined />
+  return <TrophyOutlined />
+}
 
 interface Props {
   questionCount: number
@@ -190,19 +202,36 @@ export default function HomePage({
           {gamificationBadges.length > 0 && (
             <div className="portal-gamification-badges" aria-label="Бейджи">
               {gamificationBadges.map((badge) => (
-                <div
+                <Popover
                   key={badge.id}
-                  className={`portal-gamification-badge ${badge.earned ? 'earned' : 'locked'}`}
-                  aria-label={`${badge.title}: ${badge.description}. ${badge.earned ? 'Получен' : 'Не получен'}`}
+                  trigger={['hover', 'focus', 'click']}
+                  placement="top"
+                  title={badge.title}
+                  content={
+                    <div className="portal-gamification-badge-popover">
+                      <Text>{badge.description}</Text>
+                      <Text type={badge.earned ? undefined : 'secondary'}>
+                        {badge.earned ? 'Получен' : 'Пока не получен'}
+                      </Text>
+                    </div>
+                  }
                 >
-                  <div className="portal-gamification-badge-medal" aria-hidden="true">
-                    <TrophyOutlined />
+                  <div
+                    className={`portal-gamification-badge ${badge.earned ? 'earned' : 'locked'}`}
+                    tabIndex={0}
+                    role="group"
+                    aria-label={`${badge.title}: ${badge.description}. ${badge.earned ? 'Получен' : 'Не получен'}`}
+                  >
+                    <div className="portal-gamification-badge-medal" aria-hidden="true">
+                      <GamificationBadgeIcon icon={badge.icon} />
+                    </div>
+                    <div className="portal-gamification-badge-ribbon" aria-hidden="true" />
+                    <Text strong className="portal-gamification-badge-title">{badge.title}</Text>
+                    <Text type="secondary" className="portal-gamification-badge-description">
+                      {badge.description}
+                    </Text>
                   </div>
-                  <Text strong className="portal-gamification-badge-title">{badge.title}</Text>
-                  <Text type="secondary" className="portal-gamification-badge-description">
-                    {badge.description}
-                  </Text>
-                </div>
+                </Popover>
               ))}
             </div>
           )}
