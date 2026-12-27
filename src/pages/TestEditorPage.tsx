@@ -119,6 +119,16 @@ interface ImportPreview {
   totalQuestions: number
 }
 
+interface QuestionFeedback {
+  _id: string
+  testId: string
+  questionId: number
+  comment: string
+  status: 'new' | 'reviewed' | 'accepted' | 'rejected'
+  response?: string
+  createdAt: string
+}
+
 interface Props {
   onBack: () => void
   onOpenPrint: () => void
@@ -644,6 +654,9 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   const [exportCatalogLoading, setExportCatalogLoading] = useState(false)
   const [exportSubjects, setExportSubjects] = useState<string[]>([])
   const [exportTestIds, setExportTestIds] = useState<string[]>([])
+  const [feedback, setFeedback] = useState<QuestionFeedback[]>([])
+  const [feedbackLoading, setFeedbackLoading] = useState(false)
+  const [feedbackResponses, setFeedbackResponses] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -686,6 +699,40 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
   useEffect(() => {
     void loadSubjects()
   }, [loadSubjects])
+
+  const loadFeedback = useCallback(async () => {
+    setFeedbackLoading(true)
+    try {
+      const response = await apiRequest<{ status: string; feedback: QuestionFeedback[] }>(
+        '/api/question-feedback'
+      )
+      setFeedback(response.feedback)
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setFeedbackLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadFeedback()
+  }, [loadFeedback])
+
+  const updateFeedback = async (
+    id: string,
+    status: 'reviewed' | 'accepted' | 'rejected'
+  ) => {
+    try {
+      await apiRequest('/api/question-feedback', {
+        method: 'PATCH',
+        body: JSON.stringify({ id, status, response: feedbackResponses[id] ?? '' }),
+      })
+      await loadFeedback()
+      setNotice('Комментарий обработан.')
+    } catch (requestError) {
+      setError(getErrorMessage(requestError))
+    }
+  }
 
   const loadTests = async (
     subject = selectedSubject,
@@ -1197,6 +1244,45 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               CSV-шаблон
             </a>
           </Space>
+        </Card>
+
+        <Card
+          title="Комментарии к вопросам"
+          loading={feedbackLoading}
+          extra={<Button size="small" onClick={() => void loadFeedback()}>Обновить</Button>}
+        >
+          {feedback.length === 0 ? (
+            <Empty description="Новых комментариев нет" />
+          ) : (
+            <Space direction="vertical" style={{ width: '100%' }}>
+              {feedback.map((item) => (
+                <Card key={item._id} size="small">
+                  <Space direction="vertical" style={{ width: '100%' }}>
+                    <Text strong>{item.testId} · вопрос {item.questionId}</Text>
+                    <Text>{item.comment}</Text>
+                    <Tag>{item.status}</Tag>
+                    <Input.TextArea
+                      aria-label={`Ответ модератора для комментария ${item._id}`}
+                      value={feedbackResponses[item._id] ?? item.response ?? ''}
+                      maxLength={4000}
+                      rows={3}
+                      onChange={(event) =>
+                        setFeedbackResponses((current) => ({
+                          ...current,
+                          [item._id]: event.target.value,
+                        }))
+                      }
+                    />
+                    <Space wrap>
+                      <Button onClick={() => void updateFeedback(item._id, 'reviewed')}>Рассмотрено</Button>
+                      <Button type="primary" onClick={() => void updateFeedback(item._id, 'accepted')}>Принять</Button>
+                      <Button danger onClick={() => void updateFeedback(item._id, 'rejected')}>Отклонить</Button>
+                    </Space>
+                  </Space>
+                </Card>
+              ))}
+            </Space>
+          )}
         </Card>
 
         <div className="portal-editor-columns">

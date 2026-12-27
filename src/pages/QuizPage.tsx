@@ -8,6 +8,8 @@ import {
   Col,
   Divider,
   Grid,
+  Modal,
+  Input,
   Progress,
   Radio,
   Row,
@@ -29,6 +31,7 @@ import {
   RightOutlined,
 } from '@ant-design/icons'
 import type { AnswerReview, FeedbackMode, Question } from '../types'
+import { apiRequest } from '../utils/api'
 
 const { Paragraph, Text } = Typography
 const { useBreakpoint } = Grid
@@ -56,6 +59,7 @@ function isQuestionAnswered(question: Question, answer: string[] | undefined): b
 
 interface Props {
   questions: Question[]
+  attemptId: string
   feedbackMode: FeedbackMode
   secondsPerQuestion: number
   leaving: boolean
@@ -66,6 +70,7 @@ interface Props {
 
 export default function QuizPage({
   questions,
+  attemptId,
   feedbackMode,
   secondsPerQuestion,
   leaving,
@@ -83,6 +88,10 @@ export default function QuizPage({
   const [timeLeft, setTimeLeft] = useState(secondsPerQuestion)
   const [checking, setChecking] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackComment, setFeedbackComment] = useState('')
+  const [feedbackSaving, setFeedbackSaving] = useState(false)
+  const [feedbackNotice, setFeedbackNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const answersRef = useRef(answers)
   const submittingRef = useRef(false)
@@ -187,6 +196,30 @@ export default function QuizPage({
     }
   }
   submitActionRef.current = handleSubmit
+
+  const submitFeedback = async () => {
+    if (feedbackComment.trim().length < 3) return
+    setFeedbackSaving(true)
+    setFeedbackNotice('')
+    try {
+      await apiRequest('/api/question-feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          testId: currentQuestion.testId,
+          questionId: currentQuestion.id,
+          attemptId,
+          comment: feedbackComment.trim(),
+        }),
+      })
+      setFeedbackOpen(false)
+      setFeedbackComment('')
+      setFeedbackNotice('Комментарий отправлен на проверку.')
+    } catch {
+      setFeedbackNotice('Не удалось отправить комментарий.')
+    } finally {
+      setFeedbackSaving(false)
+    }
+  }
 
   const toggleFlag = () => {
     setFlaggedQuestions((previous) => {
@@ -539,6 +572,17 @@ export default function QuizPage({
                       </Text>
                     </div>
                   )}
+                  <Button
+                    type="link"
+                    onClick={() => {
+                      setFeedbackComment('')
+                      setFeedbackNotice('')
+                      setFeedbackOpen(true)
+                    }}
+                  >
+                    Не согласен с ответом
+                  </Button>
+                  {feedbackNotice && <Alert type="info" showIcon message={feedbackNotice} />}
                 </>
               )}
               {actionError && (
@@ -598,6 +642,28 @@ export default function QuizPage({
           {isDesktop && <Col lg={4}>{navigation}</Col>}
         </Row>
       </main>
+      <Modal
+        title="Комментарий к вопросу"
+        open={feedbackOpen}
+        onCancel={() => !feedbackSaving && setFeedbackOpen(false)}
+        okText="Отправить"
+        cancelText="Отмена"
+        confirmLoading={feedbackSaving}
+        okButtonProps={{ disabled: feedbackComment.trim().length < 3 }}
+        onOk={() => void submitFeedback()}
+      >
+        <Text type="secondary">
+          Опишите, в чём вы не согласны с подсвеченным ответом или пояснением.
+        </Text>
+        <Input.TextArea
+          aria-label="Комментарий к вопросу"
+          value={feedbackComment}
+          maxLength={4000}
+          rows={5}
+          style={{ marginTop: 12 }}
+          onChange={(event) => setFeedbackComment(event.target.value)}
+        />
+      </Modal>
     </div>
   )
 }

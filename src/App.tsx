@@ -477,6 +477,7 @@ export default function App() {
     content = (
       <QuizPage
         questions={questions}
+        attemptId={attemptId ?? ''}
         feedbackMode={feedbackMode}
         secondsPerQuestion={secondsPerQuestion}
         leaving={abandoningAttempt}
