@@ -1322,6 +1322,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                       aria-label="Предмет теста"
                       value={activeTest.subject || undefined}
                       disabled={isBusy}
+                      style={{ width: '100%' }}
                       mode="tags"
                       maxCount={1}
                       showSearch
@@ -1449,6 +1450,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               aria-label="Предмет нового теста"
               value={newSubject || undefined}
               disabled={saving}
+              style={{ width: '100%' }}
               mode="tags"
               maxCount={1}
               showSearch
