@@ -130,3 +130,32 @@ Legacy identities требуют reset/revoke и выдачи нового scryp
 - unknown `/api/*` routes/methods и rewrites.
 
 Security review не подтверждает отсутствие риска там, где runtime proof отсутствует.
+
+### Follow-up: tenant/testBank isolation (2026-12-27)
+
+Режим: read-only; без миграций, DB write, deploy, commit/push или runtime DB writes.
+Локальный application runtime не был доступен, поэтому runtime/API proof отсутствует.
+
+- P2 / confirmed static + runtime proof needed — attempt submit, history и abandon
+  не всегда фильтруются по `testBankId`:
+  `api-handlers/attempts/submit.ts:73-80`,
+  `api-handlers/attempts/history.ts:26-32`,
+  `api-handlers/attempts/abandon.ts:53-60`.
+  Start записывает testBankId, а answer имеет более строгий testBank predicate.
+  Эксплуатация зависит от смены testBank или несогласованных исторических данных;
+  обычный app API не предоставляет смену testBank для существующего tenant.
+  Требуется добавить testBank predicate во все attempt reads/updates и провести
+  controlled two-testBank runtime test.
+
+- Positive control: tenant switch ограничен server-derived available tenants
+  (`api-handlers/auth/tenant.ts:44-54`, `server/auth.ts:373-396`);
+  active identity требует membership или superadmin и резолвит tenant/testBank
+  (`server/auth.ts:399-421`).
+- Positive control: editor/admin actor имеют server-side role guards
+  (`server/editor.ts:59-75`, `server/admin.ts:25-42`).
+- Positive control: read-only `npm run check:test-tenant-scope` и
+  `npm run check:editor` прошли; это не заменяет deployed API/runtime proof.
+
+Осталось runtime-проверить: tenant/testBank negative matrix для catalog, learning,
+answer, attempts, editor/admin и auth tenant switching; смену tenant/session;
+cross-user attempts; deployed cookie/session behavior.
