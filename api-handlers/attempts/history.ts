@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../../server/mongodb'
+import { getDatabase } from '../../server/mongodb.js'
 import {
   ensureAttemptIndexes,
   type AttemptDocument,
-} from '../../server/attempts'
-import { getRequestIdentity } from '../../server/request-identity'
-import { sendJson } from '../../server/http'
+} from '../../server/attempts.js'
+import { getRequestIdentity } from '../../server/request-identity.js'
+import { sendJson } from '../../server/http.js'
 
 export default async function handler(
   request: IncomingMessage,

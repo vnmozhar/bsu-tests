@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Typography, Space, Row, Col, Button, Tooltip } from 'antd'
+import { Card, Typography, Space, Row, Col, Button, Tooltip, Select } from 'antd'
 import {
   ReadOutlined,
   TrophyOutlined,
@@ -7,6 +7,9 @@ import {
   RightOutlined,
   HistoryOutlined,
   LogoutOutlined,
+  SettingOutlined,
+  EditOutlined,
+  QuestionCircleOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
@@ -16,21 +19,43 @@ const { Title, Text, Paragraph } = Typography
 interface Props {
   questionCount: number
   identifier: string
+  tenants: { id: string; name: string }[]
+  activeTenantId: string
+  canManage: boolean
+  canEdit: boolean
+  loggingOut: boolean
+  tenantSwitching: boolean
   sources: QuestionSource[]
   onSelectLearn: () => void
   onSelectQuiz: () => void
+  onSelectTenant: (tenantId: string) => void
+  onSelectAdmin: () => void
+  onSelectEditor: () => void
+  onSelectHelp: () => void
   onLogout: () => void
 }
 
 export default function HomePage({
   questionCount,
   identifier,
+  tenants,
+  activeTenantId,
+  canManage,
+  canEdit,
+  loggingOut,
+  tenantSwitching,
   sources,
   onSelectLearn,
   onSelectQuiz,
+  onSelectTenant,
+  onSelectAdmin,
+  onSelectEditor,
+  onSelectHelp,
   onLogout,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const isBusy = loggingOut || tenantSwitching
+  const canStartMode = questionCount > 0 && !isBusy
 
   return (
     <div
@@ -47,12 +72,61 @@ export default function HomePage({
       }}
     >
       <div className="portal-home-actions">
+        {tenants.length > 1 && (
+          <Select
+            aria-label="Активный тенант"
+            className="portal-home-tenant-select"
+            value={activeTenantId}
+            loading={tenantSwitching}
+            disabled={isBusy}
+            onChange={onSelectTenant}
+            options={tenants.map((tenant) => ({
+              value: tenant.id,
+              label: tenant.name,
+            }))}
+          />
+        )}
         <Text className="portal-home-identity">{identifier}</Text>
+        {canManage && (
+          <Tooltip title="Управление доступом" placement="left">
+            <Button
+              shape="circle"
+              aria-label="Управление доступом"
+              icon={<SettingOutlined />}
+              disabled={isBusy}
+              onClick={onSelectAdmin}
+              className="portal-home-action"
+            />
+          </Tooltip>
+        )}
+        {canEdit && (
+          <Tooltip title="Редактор тестов" placement="left">
+            <Button
+              shape="circle"
+              aria-label="Редактор тестов"
+              icon={<EditOutlined />}
+              disabled={isBusy}
+              onClick={onSelectEditor}
+              className="portal-home-action"
+            />
+          </Tooltip>
+        )}
+        <Tooltip title="Справка" placement="left">
+          <Button
+            shape="circle"
+            aria-label="Справка"
+            icon={<QuestionCircleOutlined />}
+            disabled={isBusy}
+            onClick={onSelectHelp}
+            className="portal-home-action"
+          />
+        </Tooltip>
         <Tooltip title="История попыток" placement="left">
           <Button
             shape="circle"
             aria-label="История попыток"
             icon={<HistoryOutlined />}
+            disabled={isBusy}
             onClick={() => setDrawerOpen(true)}
             className="portal-home-action"
           />
@@ -62,6 +136,9 @@ export default function HomePage({
             shape="circle"
             aria-label="Выйти"
             icon={<LogoutOutlined />}
+            loading={loggingOut}
+            disabled={tenantSwitching}
+            aria-busy={loggingOut}
             onClick={onLogout}
             className="portal-home-action"
           />
@@ -85,13 +162,13 @@ export default function HomePage({
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={questionCount > 0 ? onSelectLearn : undefined}
-            aria-disabled={questionCount === 0}
+            onClick={canStartMode ? onSelectLearn : undefined}
+            aria-disabled={!canStartMode}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
-              opacity: questionCount > 0 ? 1 : 0.6,
+              cursor: canStartMode ? 'pointer' : 'not-allowed',
+              opacity: canStartMode ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}
@@ -138,13 +215,13 @@ export default function HomePage({
         <Col xs={24} sm={12}>
           <Card
             hoverable
-            onClick={questionCount > 0 ? onSelectQuiz : undefined}
-            aria-disabled={questionCount === 0}
+            onClick={canStartMode ? onSelectQuiz : undefined}
+            aria-disabled={!canStartMode}
             style={{
               borderRadius: 14,
               border: '2px solid transparent',
-              cursor: questionCount > 0 ? 'pointer' : 'not-allowed',
-              opacity: questionCount > 0 ? 1 : 0.6,
+              cursor: canStartMode ? 'pointer' : 'not-allowed',
+              opacity: canStartMode ? 1 : 0.6,
               transition: 'all 0.25s',
               overflow: 'hidden',
             }}

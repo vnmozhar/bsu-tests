@@ -1,9 +1,10 @@
 import type { ObjectId, Db } from 'mongodb'
-import type { QuestionReference } from './legacy-tests'
+import type { QuestionReference } from './legacy-tests.js'
 
 export interface LearningSessionDocument {
   _id: string
   accessIdentityId: ObjectId
+  tenantId: string
   testBankId: string
   questions: Array<{
     testId: string

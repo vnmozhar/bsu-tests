@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb'
-import { reviewAnswer, type TestVersionDocument } from '../server/legacy-tests'
-import { type AttemptDocument } from '../server/attempts'
+import { getDatabase } from '../server/mongodb.js'
+import { reviewAnswer, type TestVersionDocument } from '../server/legacy-tests.js'
+import { type AttemptDocument } from '../server/attempts.js'
 import {
   ensureLearningIndexes,
   type LearningSessionDocument,
-} from '../server/learning'
-import { getRequestIdentity } from '../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../server/http'
+} from '../server/learning.js'
+import { getRequestIdentity } from '../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -82,6 +82,7 @@ export default async function handler(
         .findOne({
           _id: learningSessionId,
           accessIdentityId: identity._id,
+          tenantId: identity.tenantId,
           testBankId: identity.testBankId,
           expiresAt: { $gt: new Date() },
         })
@@ -91,10 +92,6 @@ export default async function handler(
     }
 
     const answer = (body.answer as string[] | undefined) ?? []
-    if (new Set(answer).size !== answer.length) {
-      sendJson(response, 400, { status: 'invalid_answer' })
-      return
-    }
     if (!versionId) {
       sendJson(response, 404, { status: 'not_found' })
       return
@@ -103,6 +100,7 @@ export default async function handler(
     const version = await database.collection<TestVersionDocument>('testVersions').findOne({
       _id: versionId,
       testId: body.testId,
+      tenantId: identity.tenantId,
       testBankId: identity.testBankId,
     })
     const question = version?.questions.find((item) => item.id === body.questionId)
@@ -110,7 +108,27 @@ export default async function handler(
       sendJson(response, 503, { status: 'question_unavailable' })
       return
     }
-    if (
+    const dropdownCount = question.type === 'dropdown_group' ? question.dropdowns?.length ?? 0 : 0
+    if (question.type === 'dropdown_group') {
+      if (
+        answer.length !== dropdownCount ||
+        answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key)) ||
+        (question.dropdowns ?? []).some((dropdown, index) => !dropdown.optionKeys.includes(answer[index]))
+      ) {
+        sendJson(response, 400, { status: 'invalid_answer' })
+        return
+      }
+    } else if (question.type === 'cloze') {
+      const blanks = [...(question.cloze?.blanks ?? [])].sort((a, b) => a.start - b.start)
+      if (
+        answer.length !== blanks.length ||
+        answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key)) ||
+        blanks.some((blank, index) => !blank.optionKeys.includes(answer[index]))
+      ) {
+        sendJson(response, 400, { status: 'invalid_answer' })
+        return
+      }
+    } else if (
       (question.selection === 'single' && answer.length > 1) ||
       answer.some((key) => !Object.prototype.hasOwnProperty.call(question.options, key))
     ) {

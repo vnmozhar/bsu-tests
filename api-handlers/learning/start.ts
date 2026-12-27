@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../../server/mongodb'
+import { getDatabase } from '../../server/mongodb.js'
 import {
   getQuestionReferences,
   getPublicQuestion,
-} from '../../server/legacy-tests'
+} from '../../server/legacy-tests.js'
 import {
   ensureLearningIndexes,
   getLearningQuestionRefs,
   type LearningSessionDocument,
-} from '../../server/learning'
-import { getRequestIdentity } from '../../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+} from '../../server/learning.js'
+import { getRequestIdentity } from '../../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -52,6 +52,7 @@ export default async function handler(
     const references = await getQuestionReferences(
       database,
       identity.testBankId,
+      identity.tenantId,
       body.sourceKey
     )
     if (!references) {
@@ -64,6 +65,7 @@ export default async function handler(
     const session: LearningSessionDocument = {
       _id: sessionId,
       accessIdentityId: identity._id,
+      tenantId: identity.tenantId,
       testBankId: identity.testBankId,
       questions: getLearningQuestionRefs(references),
       createdAt: now,

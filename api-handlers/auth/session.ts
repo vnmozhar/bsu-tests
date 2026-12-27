@@ -2,10 +2,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   clearSessionCookie,
   getAuthenticatedIdentity,
+  getAvailableTenants,
   getSessionToken,
-} from '../../server/auth'
-import { getDatabase } from '../../server/mongodb'
-import { sendJson } from '../../server/http'
+} from '../../server/auth.js'
+import { getDatabase } from '../../server/mongodb.js'
+import { sendJson } from '../../server/http.js'
 
 export default async function handler(
   request: IncomingMessage,
@@ -29,12 +30,16 @@ export default async function handler(
       return
     }
 
+    const tenants = await getAvailableTenants(database, identity)
     sendJson(response, 200, {
       status: 'ok',
       identity: {
         identifier: identity.identifier,
-        role: identity.role,
+        systemRole: identity.systemRole ?? null,
+        memberships: identity.memberships,
+        activeTenantId: identity.activeTenantId ?? null,
       },
+      tenants: tenants.map(({ _id, name }) => ({ id: _id, name })),
     })
   } catch (error) {
     const errorName = error instanceof Error ? error.name : 'UnknownError'

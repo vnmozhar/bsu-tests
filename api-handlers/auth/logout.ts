@@ -7,9 +7,9 @@ import {
   hashSessionToken,
   getSessionToken,
   recordAuthEvent,
-} from '../../server/auth'
-import { getDatabase } from '../../server/mongodb'
-import { sendJson } from '../../server/http'
+} from '../../server/auth.js'
+import { getDatabase } from '../../server/mongodb.js'
+import { sendJson } from '../../server/http.js'
 
 export default async function handler(
   request: IncomingMessage,

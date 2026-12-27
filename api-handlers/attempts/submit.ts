@@ -1,17 +1,17 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase, getMongoClient } from '../../server/mongodb'
-import { recordAuditEvent } from '../../server/auth'
+import { getDatabase, getMongoClient } from '../../server/mongodb.js'
+import { recordAuditEvent } from '../../server/auth.js'
 import {
   reviewAnswer,
   type AnswerReview,
   type TestVersionDocument,
-} from '../../server/legacy-tests'
+} from '../../server/legacy-tests.js'
 import {
   ensureAttemptIndexes,
   type AttemptDocument,
-} from '../../server/attempts'
-import { getRequestIdentity } from '../../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+} from '../../server/attempts.js'
+import { getRequestIdentity } from '../../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 interface SubmittedAnswer {
   testId: string
@@ -97,10 +97,6 @@ export default async function handler(
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }
-      if (new Set(submitted.answer).size !== submitted.answer.length) {
-        sendJson(response, 400, { status: 'invalid_answer' })
-        return
-      }
       answersByRef.set(key, submitted.answer)
     }
 
@@ -112,6 +108,7 @@ export default async function handler(
           await database.collection<TestVersionDocument>('testVersions').findOne({
             _id: reference.versionId,
             testId: reference.testId,
+            tenantId: identity.tenantId,
             testBankId: identity.testBankId,
           })
         )
@@ -129,10 +126,31 @@ export default async function handler(
 
       const key = `${reference.testId}:${reference.questionId}`
       const answer = answersByRef.get(key) ?? []
-      if (
-        (question.selection === 'single' && answer.length > 1) ||
-        answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option))
-      ) {
+      const dropdownCount = question.type === 'dropdown_group' ? question.dropdowns?.length ?? 0 : 0
+      const clozeBlanks = question.type === 'cloze'
+        ? [...(question.cloze?.blanks ?? [])].sort((a, b) => a.start - b.start)
+        : []
+      const invalidDropdownAnswer =
+        question.type === 'dropdown_group' &&
+        (
+          answer.length !== dropdownCount ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option)) ||
+          (question.dropdowns ?? []).some((dropdown, index) => !dropdown.optionKeys.includes(answer[index]))
+        )
+      const invalidClozeAnswer =
+        question.type === 'cloze' &&
+        (
+          answer.length !== clozeBlanks.length ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option)) ||
+          clozeBlanks.some((blank, index) => !blank.optionKeys.includes(answer[index]))
+        )
+      const invalidChoiceAnswer =
+        question.type !== 'dropdown_group' && question.type !== 'cloze' &&
+        (
+          (question.selection === 'single' && answer.length > 1) ||
+          answer.some((option) => !Object.prototype.hasOwnProperty.call(question.options, option))
+        )
+      if (invalidDropdownAnswer || invalidClozeAnswer || invalidChoiceAnswer) {
         sendJson(response, 400, { status: 'invalid_answer' })
         return
       }

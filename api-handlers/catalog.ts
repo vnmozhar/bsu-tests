@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase } from '../server/mongodb'
-import { getPublishedTests, type QuestionSource } from '../server/legacy-tests'
-import { getRequestIdentity } from '../server/request-identity'
-import { sendJson } from '../server/http'
+import { getDatabase } from '../server/mongodb.js'
+import { getPublishedTests, type QuestionSource } from '../server/legacy-tests.js'
+import { getRequestIdentity } from '../server/request-identity.js'
+import { sendJson } from '../server/http.js'
 
 export default async function handler(
   request: IncomingMessage,
@@ -19,7 +19,11 @@ export default async function handler(
     const identity = await getRequestIdentity(database, request, response)
     if (!identity) return
 
-    const tests = await getPublishedTests(database, identity.testBankId)
+    const tests = await getPublishedTests(
+      database,
+      identity.testBankId,
+      identity.tenantId
+    )
     const sourceMap = new Map<string, QuestionSource>()
     sourceMap.set('all', {
       key: 'all',

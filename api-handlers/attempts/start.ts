@@ -1,18 +1,19 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { getDatabase, getMongoClient } from '../../server/mongodb'
-import { recordAuditEvent } from '../../server/auth'
+import { getDatabase, getMongoClient } from '../../server/mongodb.js'
+import { recordAuditEvent } from '../../server/auth.js'
 import {
   getQuestionReferences,
   getPublicQuestion,
   type QuestionReference,
-} from '../../server/legacy-tests'
+  type TestDocument,
+} from '../../server/legacy-tests.js'
 import {
   ensureAttemptIndexes,
   type AttemptDocument,
-} from '../../server/attempts'
-import { getRequestIdentity } from '../../server/request-identity'
-import { HttpInputError, readJsonBody, sendJson } from '../../server/http'
+} from '../../server/attempts.js'
+import { getRequestIdentity } from '../../server/request-identity.js'
+import { HttpInputError, readJsonBody, sendJson } from '../../server/http.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -25,6 +26,8 @@ function shuffle<T>(values: T[]): T[] {
   }
   return values
 }
+
+class AttemptSourceUnavailableError extends Error {}
 
 export default async function handler(
   request: IncomingMessage,
@@ -70,6 +73,7 @@ export default async function handler(
     const pool = await getQuestionReferences(
       database,
       identity.testBankId,
+      identity.tenantId,
       body.sourceKey
     )
     if (!pool) {
@@ -104,8 +108,26 @@ export default async function handler(
 
     const client = await getMongoClient()
     const session = client.startSession()
+    let sourceUnavailable = false
     try {
       await session.withTransaction(async () => {
+        const testIds = [...new Set(attempt.questions.map((question) => question.testId))].sort()
+        for (const testId of testIds) {
+          const result = await database.collection<TestDocument>('tests').updateOne(
+            {
+              _id: testId,
+              testBankId: identity.testBankId,
+              tenantId: identity.tenantId,
+              status: 'published',
+            },
+            { $inc: { attemptCount: 1 } },
+            { session }
+          )
+          if (result.matchedCount !== 1) {
+            sourceUnavailable = true
+            throw new AttemptSourceUnavailableError()
+          }
+        }
         await database.collection<AttemptDocument>('attempts').insertOne(attempt, { session })
         await recordAuditEvent(
           database,
@@ -116,8 +138,15 @@ export default async function handler(
           session
         )
       })
+    } catch (error) {
+      if (!(error instanceof AttemptSourceUnavailableError)) throw error
     } finally {
       await session.endSession()
+    }
+
+    if (sourceUnavailable) {
+      sendJson(response, 409, { status: 'not_found' })
+      return
     }
 
     sendJson(response, 201, {

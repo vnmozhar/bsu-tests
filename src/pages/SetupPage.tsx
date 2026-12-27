@@ -14,11 +14,12 @@ const { useBreakpoint } = Grid
 
 interface Props {
   sources: QuestionSource[]
+  starting: boolean
   onStart: (count: number, mode: FeedbackMode, secondsPerQuestion: number, sourceKey: string) => void
   onGoHome: () => void
 }
 
-export default function SetupPage({ sources, onStart, onGoHome }: Props) {
+export default function SetupPage({ sources, starting, onStart, onGoHome }: Props) {
   const screens = useBreakpoint()
   const isMobile = !screens.sm
   const [sourceKey, setSourceKey] = useState('all')
@@ -67,6 +68,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
             type="text"
             size={isMobile ? 'middle' : 'small'}
             icon={<HomeOutlined />}
+            disabled={starting}
             onClick={onGoHome}
             style={{ padding: 0, color: '#8c8c8c', marginBottom: 16 }}
           >
@@ -92,6 +94,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
             <TreeSelect
               value={sourceKey}
               onChange={handleSourceChange}
+              disabled={starting}
               treeData={sourceOptions}
               treeDefaultExpandAll
               treeNodeFilterProp="title"
@@ -116,6 +119,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
                   min={1}
                   max={total}
                   value={count}
+                  disabled={starting}
                   onChange={setCount}
                   tooltip={{ formatter: (v) => `${v} вопросов` }}
                   marks={isMobile ? undefined : {
@@ -131,6 +135,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
                   min={1}
                   max={total}
                   value={count}
+                  disabled={starting}
                   onChange={handleCountChange}
                   style={{ width: 72 }}
                 />
@@ -150,6 +155,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
                   max={60}
                   step={5}
                   value={secondsPerQuestion}
+                  disabled={starting}
                   onChange={setSecondsPerQuestion}
                   tooltip={{ formatter: (v) => `${v} сек` }}
                   marks={isMobile ? undefined : { 5: '5с', 10: '10с', 20: '20с', 30: '30с', 60: '1м' }}
@@ -161,6 +167,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
                   max={60}
                   step={5}
                   value={secondsPerQuestion}
+                  disabled={starting}
                   onChange={(v) => v !== null && setSecondsPerQuestion(v)}
                   style={{ width: 72 }}
                   addonAfter="с"
@@ -203,6 +210,7 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
               <Col>
                 <Switch
                   checked={feedbackMode === 'live'}
+                  disabled={starting}
                   onChange={(checked) => setFeedbackMode(checked ? 'live' : 'end')}
                   checkedChildren="По ходу"
                   unCheckedChildren="В конце"
@@ -253,8 +261,9 @@ export default function SetupPage({ sources, onStart, onGoHome }: Props) {
             size="large"
             block
             icon={<PlayCircleOutlined />}
+            loading={starting}
             onClick={() => onStart(count, feedbackMode, secondsPerQuestion, sourceKey)}
-            disabled={total === 0}
+            disabled={total === 0 || starting}
             style={{ height: 50, fontSize: 16, borderRadius: 8 }}
           >
             Начать тест

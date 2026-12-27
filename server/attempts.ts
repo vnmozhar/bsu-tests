@@ -36,6 +36,11 @@ export async function ensureAttemptIndexes(database: Db): Promise<void> {
         accessIdentityId: 1,
         startedAt: -1,
       }),
+      database.collection<AttemptDocument>('attempts').createIndex({
+        tenantId: 1,
+        testBankId: 1,
+        'questions.testId': 1,
+      }),
       database.collection<AttemptDocument>('attempts').createIndex(
         { expiresAt: 1 },
         { expireAfterSeconds: 0 }

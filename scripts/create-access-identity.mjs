@@ -1,8 +1,11 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import { config } from 'dotenv'
 import { MongoClient } from 'mongodb'
 
-const ROLE_VALUES = new Set(['learner', 'admin'])
+const ROLE_VALUES = new Set(['learner', 'editor', 'admin'])
+const SCRYPT_COST = 16_384
+const SCRYPT_BLOCK_SIZE = 8
+const SCRYPT_PARALLELIZATION = 1
 
 function parseArguments(argumentsList) {
   const options = new Map()
@@ -41,7 +44,7 @@ function normalizeSlug(value, optionName) {
 
 function printUsage() {
   console.log(
-    'Usage: npm run create:identity -- --identifier <id> --tenant-id <id> --test-bank-id <id> [--role learner|admin]'
+    'Usage: npm run create:identity -- --identifier <id> --tenant-id <id> --test-bank-id <id> [--role learner|editor|admin] [--issued-for <person>]'
   )
 }
 
@@ -55,9 +58,13 @@ const identifier = normalizeSlug(options.get('identifier') ?? '', 'identifier')
 const tenantId = normalizeSlug(options.get('tenant-id') ?? '', 'tenant-id')
 const testBankId = normalizeSlug(options.get('test-bank-id') ?? '', 'test-bank-id')
 const role = options.get('role') ?? 'learner'
+const issuedFor = options.get('issued-for')?.trim() ?? ''
 
 if (!ROLE_VALUES.has(role)) {
-  throw new Error('--role must be learner or admin.')
+  throw new Error('--role must be learner, editor, or admin.')
+}
+if (issuedFor.length > 120) {
+  throw new Error('--issued-for must be no more than 120 characters.')
 }
 
 config({ path: '.env.local' })
@@ -70,7 +77,14 @@ if (!uri || !databaseName) {
 }
 
 const accessKey = randomBytes(32).toString('base64url')
-const accessKeyHash = createHash('sha256').update(accessKey, 'utf8').digest('hex')
+const salt = randomBytes(16)
+const hash = scryptSync(accessKey, salt, 64, {
+  N: SCRYPT_COST,
+  r: SCRYPT_BLOCK_SIZE,
+  p: SCRYPT_PARALLELIZATION,
+  maxmem: 64 * 1024 * 1024,
+})
+const accessKeyHash = `scrypt$${SCRYPT_COST}$${SCRYPT_BLOCK_SIZE}$${SCRYPT_PARALLELIZATION}$${salt.toString('base64url')}$${hash.toString('base64url')}`
 const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 })
 
 try {
@@ -88,9 +102,17 @@ try {
     process.exitCode = 1
   } else {
     const createdAt = new Date()
-    await database.collection('tenants').updateOne(
+    const tenants = database.collection('tenants')
+    const existingTenant = await tenants.findOne({ _id: tenantId })
+    if (existingTenant?.testBankId && existingTenant.testBankId !== testBankId) {
+      throw new Error(`Tenant "${tenantId}" is already linked to another test bank.`)
+    }
+    await tenants.updateOne(
       { _id: tenantId },
-      { $setOnInsert: { name: tenantId, createdAt } },
+      {
+        $set: { testBankId },
+        $setOnInsert: { name: tenantId, createdAt },
+      },
       { upsert: true }
     )
     await database.collection('testBanks').updateOne(
@@ -101,11 +123,10 @@ try {
     const identity = await identities.insertOne({
       identifier,
       accessKeyHash,
-      tenantId,
-      testBankId,
-      role,
+      memberships: [{ tenantId, role }],
       status: 'active',
       createdAt,
+      ...(issuedFor ? { issuedFor } : {}),
     })
 
     try {
