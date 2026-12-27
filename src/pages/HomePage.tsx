@@ -190,14 +190,19 @@ export default function HomePage({
           {gamificationBadges.length > 0 && (
             <div className="portal-gamification-badges" aria-label="Бейджи">
               {gamificationBadges.map((badge) => (
-                <Tooltip key={badge.id} title={badge.description}>
-                  <span
-                    className={`portal-gamification-badge ${badge.earned ? 'earned' : 'locked'}`}
-                    aria-label={`${badge.title}: ${badge.earned ? 'получен' : 'не получен'}`}
-                  >
-                    {badge.title}
-                  </span>
-                </Tooltip>
+                <div
+                  key={badge.id}
+                  className={`portal-gamification-badge ${badge.earned ? 'earned' : 'locked'}`}
+                  aria-label={`${badge.title}: ${badge.description}. ${badge.earned ? 'Получен' : 'Не получен'}`}
+                >
+                  <div className="portal-gamification-badge-medal" aria-hidden="true">
+                    <TrophyOutlined />
+                  </div>
+                  <Text strong className="portal-gamification-badge-title">{badge.title}</Text>
+                  <Text type="secondary" className="portal-gamification-badge-description">
+                    {badge.description}
+                  </Text>
+                </div>
               ))}
             </div>
           )}
