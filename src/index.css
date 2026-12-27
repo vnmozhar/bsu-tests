@@ -1358,7 +1358,56 @@ body {
 
 @media (max-width: 575px) {
   .portal-gamification-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .portal-gamification-summary-grid .ant-typography-secondary {
+    display: block;
+    font-size: 10px;
+    line-height: 1.1;
+  }
+
+  .portal-gamification-summary-grid h4 {
+    font-size: 16px !important;
+  }
+
+  .portal-gamification-badges {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 72px;
+    justify-content: start;
+    justify-items: stretch;
+    gap: 8px;
+    margin-inline: -2px;
+    padding: 2px 2px 6px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+
+  .portal-gamification-badge {
+    width: 72px;
+    padding: 4px 2px 2px;
+    gap: 3px;
+  }
+
+  .portal-gamification-badge-medal {
+    width: 44px;
+    height: 44px;
+    border-width: 2px;
+    font-size: 20px;
+  }
+
+  .portal-gamification-badge-ribbon,
+  .portal-gamification-badge-description {
+    display: none;
+  }
+
+  .portal-gamification-badge-title {
+    max-width: 72px;
+    font-size: 10px;
+    line-height: 1.05;
   }
 
   .portal-home {
