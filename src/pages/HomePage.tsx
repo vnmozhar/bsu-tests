@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Badge, Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover, Modal, Form, Input, message } from 'antd'
 import {
   ReadOutlined,
@@ -30,6 +31,39 @@ function GamificationBadgeIcon({ icon }: { icon: string }) {
   if (icon === 'week') return <CalendarOutlined />
   if (icon === 'level') return <CrownOutlined />
   return <TrophyOutlined />
+}
+
+interface HomeActionProps {
+  title: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean
+  loading?: boolean
+  count?: number
+}
+
+function HomeAction({ title, icon, onClick, disabled, loading, count = 0 }: HomeActionProps) {
+  return (
+    <Tooltip title={title} placement="left">
+      <Badge
+        className="portal-home-action-wrap"
+        count={count}
+        size="small"
+        overflowCount={99}
+      >
+        <Button
+          shape="circle"
+          aria-label={title}
+          aria-busy={loading || undefined}
+          icon={icon}
+          disabled={disabled}
+          loading={loading}
+          onClick={onClick}
+          className="portal-home-action"
+        />
+      </Badge>
+    </Tooltip>
+  )
 }
 
 interface Props {
@@ -131,83 +165,53 @@ export default function HomePage({
         )}
         <Text className="portal-home-identity">{identifier}</Text>
         {canManage && (
-          <Tooltip title="Управление доступом" placement="left">
-            <Button
-              shape="circle"
-              aria-label="Управление доступом"
-              icon={<SettingOutlined />}
-              disabled={isBusy}
-              onClick={onSelectAdmin}
-              className="portal-home-action"
-            />
-          </Tooltip>
+          <HomeAction
+            title="Управление доступом"
+            icon={<SettingOutlined />}
+            disabled={isBusy}
+            onClick={onSelectAdmin}
+          />
         )}
         {canEdit && (
-          <Tooltip title="Редактор тестов" placement="left">
-            <Button
-              shape="circle"
-              aria-label="Редактор тестов"
-              icon={<EditOutlined />}
-              disabled={isBusy}
-              onClick={onSelectEditor}
-              className="portal-home-action"
-            />
-          </Tooltip>
+          <HomeAction
+            title="Редактор тестов"
+            icon={<EditOutlined />}
+            disabled={isBusy}
+            onClick={onSelectEditor}
+          />
         )}
-        <Tooltip title="Справка" placement="left">
-          <Button
-            shape="circle"
-            aria-label="Справка"
-            icon={<QuestionCircleOutlined />}
-            disabled={isBusy}
-            onClick={onSelectHelp}
-            className="portal-home-action"
-          />
-        </Tooltip>
-        <Tooltip title="Сменить личный ключ" placement="left">
-          <Button
-            shape="circle"
-            aria-label="Сменить личный ключ"
-            icon={<KeyOutlined />}
-            disabled={isBusy}
-            onClick={() => setChangeKeyOpen(true)}
-            className="portal-home-action"
-          />
-        </Tooltip>
-        <Tooltip title="Комментарии к вопросам" placement="left">
-          <Badge count={feedbackCount} size="small" overflowCount={99}>
-            <Button
-              shape="circle"
-              aria-label="Комментарии к вопросам"
-              icon={<MessageOutlined />}
-              disabled={isBusy}
-              onClick={onSelectFeedback}
-              className="portal-home-action"
-            />
-          </Badge>
-        </Tooltip>
-        <Tooltip title="История попыток" placement="left">
-          <Button
-            shape="circle"
-            aria-label="История попыток"
-            icon={<HistoryOutlined />}
-            disabled={isBusy}
-            onClick={() => setDrawerOpen(true)}
-            className="portal-home-action"
-          />
-        </Tooltip>
-        <Tooltip title="Выйти" placement="left">
-          <Button
-            shape="circle"
-            aria-label="Выйти"
-            icon={<LogoutOutlined />}
-            loading={loggingOut}
-            disabled={tenantSwitching}
-            aria-busy={loggingOut}
-            onClick={onLogout}
-            className="portal-home-action"
-          />
-        </Tooltip>
+        <HomeAction
+          title="Справка"
+          icon={<QuestionCircleOutlined />}
+          disabled={isBusy}
+          onClick={onSelectHelp}
+        />
+        <HomeAction
+          title="Сменить личный ключ"
+          icon={<KeyOutlined />}
+          disabled={isBusy}
+          onClick={() => setChangeKeyOpen(true)}
+        />
+        <HomeAction
+          title="Комментарии к вопросам"
+          icon={<MessageOutlined />}
+          count={feedbackCount}
+          disabled={isBusy}
+          onClick={onSelectFeedback}
+        />
+        <HomeAction
+          title="История попыток"
+          icon={<HistoryOutlined />}
+          disabled={isBusy}
+          onClick={() => setDrawerOpen(true)}
+        />
+        <HomeAction
+          title="Выйти"
+          icon={<LogoutOutlined />}
+          loading={loggingOut}
+          disabled={tenantSwitching}
+          onClick={onLogout}
+        />
       </div>
 
       {/* App title */}
