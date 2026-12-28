@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { createServer as createTcpServer } from 'node:net'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
@@ -33,9 +34,61 @@ try {
   const address = server.httpServer.address()
   assert.ok(address && typeof address === 'object')
   const appUrl = `http://127.0.0.1:${address.port}/`
+  const {
+    editorPackageToCsv,
+    parseEditorCsv,
+    validateEditorTestPackage,
+  } = await server.ssrLoadModule('/server/editor-format.ts')
+  const { buildImportPlan } = await server.ssrLoadModule('/api-handlers/editor/import.ts')
+  const exportPackage = validateEditorTestPackage({
+    format: 'quiz-portal-tests',
+    schemaVersion: 1,
+    testBankId: 'school-bank',
+    tests: [{
+      testId: 'test-draft',
+      subject: 'Математика',
+      title: 'Проверка переноса данных',
+      questions: [
+        {
+          id: 1,
+          question: 'Выберите ответы для обоих полей.',
+          selection: 'single',
+          options: { A: 'Первый', B: 'Второй', C: 'Третий' },
+          correct_answer: ['A', 'B'],
+          explanation: 'Проверка dropdown_group.',
+          type: 'dropdown_group',
+          dropdowns: [
+            { id: 'field_1', prompt: 'Поле 1', optionKeys: ['A', 'B'] },
+            { id: 'field_2', prompt: 'Поле 2', optionKeys: ['B', 'C'] },
+          ],
+        },
+        {
+          id: 2,
+          question: 'Заполните пропуск.',
+          selection: 'single',
+          options: { A: '4', B: '5' },
+          correct_answer: ['A'],
+          explanation: 'Проверка cloze.',
+          type: 'cloze',
+          cloze: {
+            text: '2 + 2 = 4',
+            blanks: [{ id: 'blank_1', start: 8, end: 9, optionKeys: ['A', 'B'] }],
+          },
+        },
+      ],
+    }],
+  })
+  const foreignBankPackage = validateEditorTestPackage({
+    ...exportPackage,
+    testBankId: 'foreign-bank',
+  })
 
   browser = await chromium.launch({ headless: true })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    acceptDownloads: true,
+  })
+  const page = await context.newPage()
   const fulfillJson = (route, body) =>
     route.fulfill({
       status: 200,
@@ -102,6 +155,97 @@ try {
       counts: { active: 1, archived: 1 },
     })
   })
+  const existingTest = {
+    _id: 'test-draft',
+    testBankId: 'school-bank',
+    tenantId: 'tenant-1',
+    status: 'published',
+  }
+  const importDatabase = {
+    collection(name) {
+      assert.equal(name, 'tests')
+      return {
+        find(filter) {
+          return {
+            toArray: async () => (
+              filter._id.$in.includes(existingTest._id) &&
+              filter.testBankId === existingTest.testBankId &&
+              filter.tenantId === existingTest.tenantId
+                ? [existingTest]
+                : []
+            ),
+          }
+        },
+      }
+    },
+  }
+  const importIdentity = { testBankId: 'school-bank', tenantId: 'tenant-1' }
+  const exportRequests = []
+  const importRequests = []
+  const appliedImports = []
+  await page.route('**/api/editor/export**', async (route) => {
+    const url = new URL(route.request().url())
+    const format = url.searchParams.get('format')
+    exportRequests.push(format)
+    await fulfillJson(route, {
+      status: 'ok',
+      format,
+      filename: `test-bank-school-bank.${format}`,
+      content: format === 'csv'
+        ? editorPackageToCsv(exportPackage)
+        : JSON.stringify(exportPackage, null, 2),
+    })
+  })
+  await page.route('**/api/editor/import', async (route) => {
+    const body = route.request().postDataJSON()
+    const importedPackage = body.format === 'csv'
+      ? parseEditorCsv(body.content)
+      : validateEditorTestPackage(JSON.parse(body.content))
+    assert.deepEqual(
+      importedPackage,
+      importedPackage.testBankId === 'foreign-bank' ? foreignBankPackage : exportPackage
+    )
+    const plan = await buildImportPlan(importDatabase, importIdentity, importedPackage)
+    const actions = plan.map(({ existing }) => (
+      existing ? 'update_draft' : 'create_draft'
+    ))
+    importRequests.push({ action: body.action, format: body.format, actions })
+
+    if (body.action === 'preview') {
+      await fulfillJson(route, {
+        status: 'ok',
+        testBankId: importIdentity.testBankId,
+        tests: plan.map(({ definition, existing }) => ({
+          testId: existing?._id ?? null,
+          action: existing ? 'update_draft' : 'create_draft',
+          subject: definition.subject,
+          title: definition.title,
+          questionCount: definition.questions.length,
+        })),
+        totalQuestions: plan.reduce(
+          (sum, { definition }) => sum + definition.questions.length,
+          0
+        ),
+      })
+      return
+    }
+
+    assert.equal(body.action, 'apply')
+    appliedImports.push({ format: body.format, actions })
+    await fulfillJson(route, {
+      status: 'ok',
+      importedTests: plan.map(({ definition, existing }) => ({
+        id: existing?._id ?? `new-${definition.testId}`,
+        action: existing ? 'updated_draft' : 'created_draft',
+      })),
+      message: 'Импортированные тесты сохранены как черновики. Опубликуйте каждый после проверки.',
+    })
+  })
+  let publishRequests = 0
+  await page.route('**/api/editor/publish', async (route) => {
+    publishRequests += 1
+    await fulfillJson(route, { status: 'ok' })
+  })
 
   const assertDialogFitsViewport = async (dialog, width) => {
     const bounds = await dialog.boundingBox()
@@ -149,15 +293,53 @@ try {
   await page.getByRole('button', { name: 'Редактор тестов' }).click()
   const dataToolsButton = page.getByRole('button', { name: /Импорт \/ экспорт/ })
   await dataToolsButton.waitFor({ state: 'visible' })
+  const openDataTool = async (label) => {
+    await dataToolsButton.click()
+    const item = page.getByRole('menuitem', { name: label })
+    await item.click()
+    await item.waitFor({ state: 'detached' })
+  }
+  const importFileAndApply = async (format, content, expectedAction) => {
+    await openDataTool(/Импортировать тесты/)
+    const dialog = page.getByRole('dialog', { name: 'Импорт тестов' })
+    await dialog.getByLabel('Файл импорта JSON или CSV').setInputFiles({
+      name: `roundtrip.${format}`,
+      mimeType: format === 'csv' ? 'text/csv' : 'application/json',
+      buffer: Buffer.from(content, 'utf8'),
+    })
+    await dialog.getByRole('button', { name: 'Проверить и показать' }).click()
+    await dialog.getByText(expectedAction, { exact: true }).waitFor({ state: 'visible' })
+    await dialog.getByRole('button', { name: 'Импортировать черновики' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByText(/Импортированные тесты сохранены как черновики/).waitFor({
+      state: 'visible',
+    })
+  }
+  const downloadExport = async (dialog, format) => {
+    await dialog.getByRole('checkbox').first().check()
+    const downloadPromise = page.waitForEvent('download')
+    await dialog.getByRole('button', {
+      name: `Экспортировать ${format.toUpperCase()}`,
+    }).click()
+    const download = await downloadPromise
+    assert.equal(await download.failure(), null)
+    assert.equal(download.suggestedFilename(), `test-bank-school-bank.${format}`)
+    const path = await download.path()
+    assert.ok(path, 'Expected the export download to be available.')
+    const content = await readFile(path, 'utf8')
+    const parsed = format === 'csv'
+      ? parseEditorCsv(content)
+      : validateEditorTestPackage(JSON.parse(content))
+    assert.deepEqual(parsed, exportPackage)
+    return content
+  }
+
   assert.equal(
     await page.getByRole('button', { name: /Печатные варианты PDF/ }).isVisible(),
     true
   )
 
-  await dataToolsButton.click()
-  const importMenuItem = page.getByRole('menuitem', { name: /Импортировать тесты/ })
-  await importMenuItem.click()
-  await importMenuItem.waitFor({ state: 'detached' })
+  await openDataTool(/Импортировать тесты/)
   const importDialog = page.getByRole('dialog', { name: 'Импорт тестов' })
   await page.getByRole('link', { name: 'Скачать шаблон JSON' }).waitFor({ state: 'visible' })
   await page.getByRole('link', { name: 'Скачать шаблон CSV' }).waitFor({ state: 'visible' })
@@ -203,7 +385,40 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 })
   await assertDialogFitsViewport(exportDialog, 1280)
 
-  console.log('Editor import/export UI: OK (1280px, 390px, 320px)')
+  const csvContent = await downloadExport(exportDialog, 'csv')
+  await importFileAndApply('csv', csvContent, 'Обновить черновик')
+
+  await openDataTool(/Экспортировать тесты/)
+  const jsonDialog = page.getByRole('dialog', { name: 'Экспорт тестов' })
+  await jsonDialog.getByRole('checkbox').first().waitFor({ state: 'visible' })
+  await assertDialogFitsViewport(jsonDialog, 1280)
+  const jsonContent = await downloadExport(jsonDialog, 'json')
+  await importFileAndApply('json', jsonContent, 'Обновить черновик')
+
+  await importFileAndApply(
+    'json',
+    JSON.stringify(foreignBankPackage, null, 2),
+    'Новый черновик'
+  )
+
+  assert.deepEqual(exportRequests, ['csv', 'json'])
+  assert.deepEqual(importRequests, [
+    { action: 'preview', format: 'csv', actions: ['update_draft'] },
+    { action: 'apply', format: 'csv', actions: ['update_draft'] },
+    { action: 'preview', format: 'json', actions: ['update_draft'] },
+    { action: 'apply', format: 'json', actions: ['update_draft'] },
+    { action: 'preview', format: 'json', actions: ['create_draft'] },
+    { action: 'apply', format: 'json', actions: ['create_draft'] },
+  ])
+  assert.deepEqual(appliedImports, [
+    { format: 'csv', actions: ['update_draft'] },
+    { format: 'json', actions: ['update_draft'] },
+    { format: 'json', actions: ['create_draft'] },
+  ])
+  assert.equal(publishRequests, 0, 'Import must not publish tests.')
+
+  console.log('Editor data transfer: OK (JSON/CSV round-trip and draft matching)')
+  console.log('Editor responsive UI: OK (1280px, 390px, 320px)')
 } finally {
   if (browser) await browser.close()
   await server.close()

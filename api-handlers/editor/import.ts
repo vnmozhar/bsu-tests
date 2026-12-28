@@ -41,7 +41,7 @@ function parsePackage(format: unknown, content: unknown): EditorTestPackage {
   throw new Error('Choose a JSON or CSV import file.')
 }
 
-async function buildImportPlan(
+export async function buildImportPlan(
   database: Awaited<ReturnType<typeof getDatabase>>,
   identity: NonNullable<Awaited<ReturnType<typeof getEditorIdentity>>>,
   testPackage: EditorTestPackage
