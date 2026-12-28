@@ -1613,12 +1613,13 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                       return (
                         <Checkbox
                           key={test.id}
+                          className="portal-editor-export-checkbox"
                           checked={checked}
                           onChange={(event) =>
                             toggleExportTest(subject, test.id, event.target.checked)
                           }
                         >
-                          <Space size={6} wrap>
+                          <div className="portal-editor-export-label">
                             <span>{test.title}</span>
                             <Tag color={
                               test.status === 'archived'
@@ -1642,7 +1643,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                                   ? 'Источник: опубликованная версия'
                                   : 'Нет версии для экспорта'}
                             </Tag>
-                          </Space>
+                          </div>
                         </Checkbox>
                       )
                     })}

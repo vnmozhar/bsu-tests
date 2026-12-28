@@ -1134,6 +1134,12 @@ body {
   gap: 6px;
 }
 
+.ant-modal-body input[type='file'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
 .portal-editor-question {
   min-width: 0;
 }
@@ -1365,6 +1371,30 @@ body {
   gap: 8px;
   max-height: 42vh;
   overflow: auto;
+}
+
+.portal-editor-export-checkbox.ant-checkbox-wrapper {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 100%;
+}
+
+.portal-editor-export-checkbox > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.portal-editor-export-label {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-editor-export-label > span:first-child {
+  overflow-wrap: anywhere;
 }
 
 .portal-editor-import-item {
