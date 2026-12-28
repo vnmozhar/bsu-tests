@@ -112,9 +112,12 @@ body {
   position: absolute;
   top: 16px;
   right: 16px;
+  max-width: calc(100vw - 32px);
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .portal-gamification-summary-grid {
@@ -273,6 +276,7 @@ body {
 }
 
 .portal-home-action {
+  flex: 0 0 42px;
   width: 42px;
   height: 42px;
   border-color: rgba(255, 255, 255, 0.35);
@@ -1483,6 +1487,7 @@ body {
   }
 
   .portal-home-action {
+    flex-basis: 40px;
     width: 40px;
     height: 40px;
   }
