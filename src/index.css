@@ -993,6 +993,11 @@ body {
 }
 
 @media (max-width: 768px) {
+  .portal-editor-columns,
+  .portal-editor-metadata {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .portal-editor-mobile-test-picker {
     width: 100%;
     height: auto;
@@ -1004,6 +1009,10 @@ body {
     padding: 10px 12px;
     text-align: left;
     white-space: normal;
+  }
+
+  .portal-editor-question .ant-card-extra .ant-btn {
+    min-height: 40px;
   }
 }
 
@@ -1185,6 +1194,42 @@ body {
 
 .portal-editor-question {
   min-width: 0;
+}
+
+.portal-editor-question-toggle {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.portal-editor-question-toggle-copy {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 3px;
+}
+
+.portal-editor-question-toggle-title {
+  line-height: 1.35;
+}
+
+.portal-editor-question-toggle-summary {
+  overflow: hidden;
+  color: #595959;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .portal-editor-question-type {
@@ -1814,11 +1859,6 @@ body {
   .portal-editor-header .ant-btn {
     min-height: 40px;
     padding-inline: 8px;
-  }
-
-  .portal-editor-columns,
-  .portal-editor-metadata {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .portal-editor-subject-controls,

@@ -173,13 +173,18 @@ function QuestionCard({
   disabled,
   onChange,
   onRemove,
+  collapsible,
+  initiallyCollapsed,
 }: {
   question: EditorQuestion
   index: number
   disabled: boolean
   onChange: (question: EditorQuestion) => void
   onRemove: () => void
+  collapsible: boolean
+  initiallyCollapsed: boolean
 }) {
+  const [collapsed, setCollapsed] = useState(initiallyCollapsed)
   const [clozeSelection, setClozeSelection] = useState<{ start: number; end: number } | null>(null)
   const entries = Object.entries(question.options)
   const updateOption = (oldKey: string, key: string, value: string) => {
@@ -216,10 +221,28 @@ function QuestionCard({
     <Card
       size="small"
       className="portal-editor-question"
-      title={`Вопрос ${index + 1}`}
+      title={collapsible ? (
+        <Button
+          className="portal-editor-question-toggle"
+          type="text"
+          aria-label={`${collapsed ? 'Развернуть' : 'Свернуть'} вопрос ${index + 1}`}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((current) => !current)}
+        >
+          <span className="portal-editor-question-toggle-copy">
+            <span className="portal-editor-question-toggle-title">Вопрос {index + 1}</span>
+            {collapsed && (
+              <span className="portal-editor-question-toggle-summary">
+                {question.question || 'Текст вопроса не заполнен'}
+              </span>
+            )}
+          </span>
+          <DownOutlined rotate={collapsed ? 0 : 180} aria-hidden="true" />
+        </Button>
+      ) : `Вопрос ${index + 1}`}
       extra={<Button danger type="text" disabled={disabled} onClick={onRemove}>Удалить</Button>}
     >
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      {(!collapsible || !collapsed) ? <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <TextArea
           aria-label={`Текст вопроса ${index + 1}`}
           value={question.question}
@@ -623,7 +646,7 @@ function QuestionCard({
             }
           />
         </div>
-      </Space>
+      </Space> : null}
     </Card>
   )
 }
@@ -1483,6 +1506,8 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                     question={question}
                     index={index}
                     disabled={isBusy}
+                    collapsible={isMobile}
+                    initiallyCollapsed={index > 0 && Boolean(question.question.trim())}
                     onChange={(next) => updateQuestion(index, next)}
                     onRemove={() =>
                       setActiveTest({

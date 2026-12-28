@@ -170,7 +170,24 @@ try {
         hasAttempts: false,
         version: 3,
         updatedAt: '2026-12-28T12:00:00.000Z',
-        questions: [],
+        questions: [
+          {
+            id: 1,
+            question: 'Первый вопрос теста',
+            selection: 'single',
+            options: { A: 'Первый', B: 'Второй' },
+            correct_answer: ['A'],
+            explanation: '',
+          },
+          {
+            id: 2,
+            question: 'Второй вопрос теста',
+            selection: 'single',
+            options: { A: 'Да', B: 'Нет' },
+            correct_answer: ['B'],
+            explanation: '',
+          },
+        ],
       },
     })
   )
@@ -403,6 +420,24 @@ try {
   await page.getByRole('heading', { name: 'Тест с черновиком', level: 3 }).waitFor({
     state: 'visible',
   })
+  const firstQuestionInput = page.locator('[aria-label="Текст вопроса 1"]')
+  const secondQuestionInput = page.locator('[aria-label="Текст вопроса 2"]')
+  const secondQuestionCard = page.locator('.portal-editor-question').nth(1)
+  await firstQuestionInput.waitFor({ state: 'visible' })
+  assert.equal(await secondQuestionInput.isVisible(), false)
+  const collapsedQuestionBounds = await secondQuestionCard.boundingBox()
+  assert.ok(collapsedQuestionBounds)
+  await page.getByRole('button', { name: 'Развернуть вопрос 2' }).click()
+  await secondQuestionInput.waitFor({ state: 'visible' })
+  assert.equal(await firstQuestionInput.isVisible(), true)
+  const expandedQuestionBounds = await secondQuestionCard.boundingBox()
+  assert.ok(expandedQuestionBounds)
+  assert.ok(
+    expandedQuestionBounds.height > collapsedQuestionBounds.height + 100,
+    'Expected the collapsed question card to use substantially less vertical space.'
+  )
+  await page.getByRole('button', { name: 'Свернуть вопрос 2' }).click()
+  assert.equal(await secondQuestionInput.isVisible(), false)
   const selectedTestButton = page.getByRole('button', {
     name: 'Выбран тест Тест с черновиком. Открыть список тестов',
   })
@@ -416,13 +451,33 @@ try {
   await testPickerDrawer.waitFor({ state: 'visible' })
   await assertDialogFitsViewport(testPickerDrawer, 390)
 
+  await page.setViewportSize({ width: 768, height: 900 })
+  await testPickerDrawer.waitFor({ state: 'visible' })
+  await assertDialogFitsViewport(testPickerDrawer, 768)
+  await page.keyboard.press('Escape')
+  await testPickerDrawer.waitFor({ state: 'hidden' })
+  await selectedTestButton.waitFor({ state: 'visible' })
+  const pickerBoundsAt768 = await selectedTestButton.boundingBox()
+  const workspaceBoundsAt768 = await page.locator('.portal-editor-workspace').boundingBox()
+  assert.ok(pickerBoundsAt768 && workspaceBoundsAt768)
+  assert.ok(
+    workspaceBoundsAt768.y >= pickerBoundsAt768.y + pickerBoundsAt768.height,
+    'Expected the mobile picker to stack above the workspace at 768px.'
+  )
+  const pageWidthAt768 = await page.evaluate(() => document.documentElement.scrollWidth)
+  assert.ok(pageWidthAt768 <= 768, `Page overflows 768px viewport: ${pageWidthAt768}px.`)
+
   await page.setViewportSize({ width: 1280, height: 900 })
   await testPickerDrawer.waitFor({ state: 'hidden' })
   await page.locator('.portal-editor-test-list').waitFor({ state: 'visible' })
   assert.equal(await selectedTestButton.isVisible(), false)
+  assert.equal(await firstQuestionInput.isVisible(), true)
+  assert.equal(await secondQuestionInput.isVisible(), true)
+  assert.equal(await page.getByRole('button', { name: 'Развернуть вопрос 2' }).count(), 0)
 
   await page.setViewportSize({ width: 320, height: 740 })
   await selectedTestButton.waitFor({ state: 'visible' })
+  assert.equal(await secondQuestionInput.isVisible(), false)
   const narrowPageWidth = await page.evaluate(() => document.documentElement.scrollWidth)
   assert.ok(narrowPageWidth <= 320, `Page overflows 320px viewport: ${narrowPageWidth}px.`)
 
