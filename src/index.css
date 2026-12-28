@@ -286,9 +286,9 @@ body {
 }
 
 .portal-home-action {
-  min-width: 42px;
-  width: 42px;
-  height: 42px;
+  min-width: 42px !important;
+  width: 42px !important;
+  height: 42px !important;
   border-radius: 50% !important;
   border-color: rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.15);
@@ -1498,9 +1498,9 @@ body {
   }
 
   .portal-home-action {
-    min-width: 40px;
-    width: 40px;
-    height: 40px;
+    min-width: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
   }
 
   .portal-home-action-wrap {
