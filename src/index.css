@@ -728,9 +728,19 @@ body {
 .portal-admin-header {
   width: min(100%, 1080px);
   margin: 0 auto 20px;
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 12px;
+}
+
+.portal-admin-header-title {
+  min-width: 0;
+  text-align: center;
+}
+
+.portal-admin-header-title h3 {
+  margin: 0;
 }
 
 .portal-admin-content {
@@ -740,52 +750,49 @@ body {
   gap: 18px;
 }
 
-.portal-admin-title h2 {
-  margin: 4px 0 8px;
+.portal-admin-tabs .ant-tabs-nav {
+  margin-bottom: 20px;
 }
 
-.portal-admin-title p {
-  margin-bottom: 0;
-}
-
-.portal-admin-card {
-  border-radius: 10px;
-}
-
-.portal-admin-form {
-  max-width: 860px;
-}
-
-.portal-admin-field {
-  min-width: 0;
-  flex: 1 1 260px;
-}
-
-.portal-admin-field-wide {
-  flex-basis: 100%;
-}
-
-.portal-admin-memberships {
-  width: 100%;
-  margin-bottom: 18px;
-}
-
-.portal-admin-membership-row {
-  width: 100%;
+.portal-admin-tab-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto;
-  gap: 8px;
-  align-items: start;
+  gap: 18px;
 }
 
-.portal-admin-membership-row .ant-form-item {
+.portal-admin-tab-heading {
   min-width: 0;
-  margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.portal-admin-identity-list {
+.portal-admin-tab-heading h4 {
+  margin: 0 0 4px;
+}
+
+.portal-admin-filters {
   display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(140px, 1fr));
   gap: 10px;
+}
+
+.portal-admin-filters > * {
+  min-width: 0;
+}
+
+.portal-admin-users-table {
+  min-width: 0;
+}
+
+.portal-admin-table-identity {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.portal-admin-users-cards {
+  display: none;
 }
 
 .portal-admin-identity {
@@ -814,14 +821,98 @@ body {
   white-space: normal;
 }
 
+.portal-admin-identity-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .portal-admin-created {
   font-size: 12px;
+}
+
+.portal-admin-group-list,
+.portal-admin-tenant-list {
+  display: grid;
+  gap: 10px;
+}
+
+.portal-admin-group,
+.portal-admin-tenant {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.portal-admin-group-info,
+.portal-admin-tenant > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.portal-admin-memberships {
+  width: 100%;
+  margin-bottom: 18px;
+}
+
+.portal-admin-membership-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.portal-admin-membership-row .ant-form-item {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.portal-admin-drawer-form {
+  width: 100%;
+}
+
+.portal-admin-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.portal-admin-assignment-context {
+  margin-bottom: 16px;
 }
 
 .portal-admin-loading {
   min-height: 180px;
   display: grid;
   place-items: center;
+}
+
+@media (max-width: 768px) {
+  .portal-admin-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portal-admin-users-table {
+    display: none;
+  }
+
+  .portal-admin-users-cards {
+    display: grid;
+    gap: 10px;
+  }
 }
 
 .portal-editor-page {
@@ -1571,12 +1662,67 @@ body {
     min-height: 40px;
   }
 
+  .portal-admin-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .portal-admin-header-title {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: left;
+  }
+
+  .portal-admin-header > .ant-btn:first-child {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .portal-admin-header > .ant-btn:last-child {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .portal-admin-tab-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .portal-admin-tab-heading .ant-btn {
+    width: 100%;
+  }
+
+  .portal-admin-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-admin-group,
+  .portal-admin-tenant {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .portal-admin-group > .ant-btn {
+    width: 100%;
+  }
+
   .portal-admin-membership-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .portal-admin-membership-row > .ant-btn {
     justify-self: start;
+  }
+
+  .portal-admin-drawer-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portal-admin-drawer-footer .ant-btn {
+    min-width: 0;
   }
 
   .portal-editor-page {
