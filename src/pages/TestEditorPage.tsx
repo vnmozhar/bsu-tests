@@ -7,6 +7,7 @@ import {
   Checkbox,
   Collapse,
   Divider,
+  Dropdown,
   Empty,
   Input,
   Modal,
@@ -955,8 +956,16 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     }
   }
 
-  const openExport = async (format: ImportFormat) => {
-    setExportFormat(format)
+  const openImport = () => {
+    setError('')
+    setImportFile(null)
+    setImportPreview(null)
+    setImportOpen(true)
+  }
+
+  const openExport = async () => {
+    setError('')
+    setExportFormat('json')
     setExportSubjects([])
     setExportTestIds([])
     setExportOpen(true)
@@ -1144,13 +1153,6 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       <header className="portal-editor-header">
         <Button icon={<ArrowLeftOutlined />} disabled={isBusy} onClick={onBack}>На главную</Button>
         <Title level={2}>Редактор тестов</Title>
-        <Button
-          icon={<UploadOutlined />}
-          disabled={isBusy}
-          onClick={() => setImportOpen(true)}
-        >
-          Импорт
-        </Button>
       </header>
 
       <section className="portal-editor-layout">
@@ -1172,30 +1174,25 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
               disabled={isBusy}
               onClick={onOpenPrint}
             >
-              Создать PDF варианты
+              Печатные варианты PDF
             </Button>
-            <Button
-              icon={<DownloadOutlined />}
-              loading={exportingFormat === 'json'}
-              disabled={isBusy && exportingFormat !== 'json'}
-              onClick={() => void openExport('json')}
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'import', icon: <UploadOutlined />, label: 'Импортировать тесты' },
+                  { key: 'export', icon: <DownloadOutlined />, label: 'Экспортировать тесты' },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'import') openImport()
+                  if (key === 'export') void openExport()
+                },
+              }}
             >
-              Экспорт JSON
-            </Button>
-            <Button
-              icon={<DownloadOutlined />}
-              loading={exportingFormat === 'csv'}
-              disabled={isBusy && exportingFormat !== 'csv'}
-              onClick={() => void openExport('csv')}
-            >
-              Экспорт CSV
-            </Button>
-            <a href="/templates/test-import.v1.json" download="test-import.v1.json">
-              JSON-шаблон
-            </a>
-            <a href="/templates/test-import.v1.csv" download="test-import.v1.csv">
-              CSV-шаблон
-            </a>
+              <Button icon={<FileAddOutlined />} disabled={isBusy}>
+                Импорт / экспорт
+              </Button>
+            </Dropdown>
           </Space>
         </Card>
 
@@ -1550,7 +1547,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
       </Modal>
 
       <Modal
-        title={`Экспорт ${exportFormat.toUpperCase()}`}
+        title="Экспорт тестов"
         open={exportOpen}
         closable={!exportingFormat}
         keyboard={!exportingFormat}
@@ -1570,6 +1567,28 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
           <Spin />
         ) : (
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Radio.Group
+              aria-label="Формат экспорта"
+              optionType="button"
+              buttonStyle="solid"
+              value={exportFormat}
+              disabled={exportingFormat !== null}
+              options={[
+                { label: 'JSON', value: 'json' },
+                { label: 'CSV', value: 'csv' },
+              ]}
+              onChange={(event) => {
+                if (event.target.value === 'json' || event.target.value === 'csv') {
+                  setExportFormat(event.target.value)
+                }
+              }}
+            />
+            <Alert
+              type="info"
+              showIcon
+              message="Выгрузка включает тесты из архива."
+              description="Если у теста есть черновик, будет выгружен он; иначе — опубликованная версия."
+            />
             <Paragraph type="secondary">
               Отметьте предмет целиком или разверните его и выберите отдельные темы.
             </Paragraph>
@@ -1599,7 +1618,31 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
                             toggleExportTest(subject, test.id, event.target.checked)
                           }
                         >
-                          {test.title}
+                          <Space size={6} wrap>
+                            <span>{test.title}</span>
+                            <Tag color={
+                              test.status === 'archived'
+                                ? 'default'
+                                : test.status === 'published'
+                                  ? 'blue'
+                                  : 'gold'
+                            }>
+                              {test.status === 'archived'
+                                ? 'В архиве'
+                                : test.status === 'published'
+                                  ? 'Опубликован'
+                                  : 'Черновик'}
+                            </Tag>
+                            <Tag color={
+                              test.hasDraft ? 'gold' : test.version !== null ? 'green' : 'default'
+                            }>
+                              {test.hasDraft
+                                ? 'Источник: черновик'
+                                : test.version !== null
+                                  ? 'Источник: опубликованная версия'
+                                  : 'Нет версии для экспорта'}
+                            </Tag>
+                          </Space>
                         </Checkbox>
                       )
                     })}
@@ -1663,6 +1706,11 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
             Выберите JSON или CSV. Сначала файл будет проверен и показан для предпросмотра;
             импорт создаёт черновики и не публикует тесты.
           </Paragraph>
+          <Paragraph type="secondary">
+            Совпавший ID обновит черновик только если файл относится к тому же банку. В остальных
+            случаях будет создан новый черновик; архивный тест сначала нужно восстановить.
+            Предпросмотр покажет действие для каждого теста.
+          </Paragraph>
           <input
             aria-label="Файл импорта JSON или CSV"
             type="file"
@@ -1671,6 +1719,15 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
             onChange={(event) => void updateImportFile(event.target.files?.[0])}
           />
           {importFile && <Text type="secondary">Файл: {importFile.name}</Text>}
+          <Space wrap size={[8, 4]}>
+            <Text type="secondary">Шаблоны:</Text>
+            <a href="/templates/test-import.v1.json" download="test-import.v1.json">
+              Скачать шаблон JSON
+            </a>
+            <a href="/templates/test-import.v1.csv" download="test-import.v1.csv">
+              Скачать шаблон CSV
+            </a>
+          </Space>
           {importPreview && (
             <div className="portal-editor-import-preview">
               <Alert

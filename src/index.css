@@ -929,7 +929,7 @@ body {
 
 .portal-editor-header {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
@@ -937,7 +937,7 @@ body {
 
 .portal-editor-header h2 {
   margin: 0;
-  text-align: center;
+  text-align: left;
 }
 
 .portal-editor-layout {
@@ -1730,7 +1730,7 @@ body {
   }
 
   .portal-editor-header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 6px;
   }
 

@@ -17,7 +17,7 @@ export interface EditorTestPackage {
 const MAX_TESTS_PER_IMPORT = 100
 const MAX_QUESTIONS_PER_TEST = 500
 const MAX_TOTAL_QUESTIONS = 5_000
-const CSV_HEADERS = [
+const LEGACY_CSV_HEADERS = [
   'testBankId',
   'testId',
   'subject',
@@ -28,6 +28,12 @@ const CSV_HEADERS = [
   'options_json',
   'correct_answer_json',
   'explanation',
+]
+const CSV_HEADERS = [
+  ...LEGACY_CSV_HEADERS,
+  'question_type',
+  'dropdowns_json',
+  'cloze_json',
 ]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -336,16 +342,30 @@ function parseCsvRows(csv: string): string[][] {
 export function parseEditorCsv(csv: string): EditorTestPackage {
   const rows = parseCsvRows(csv.replace(/^\uFEFF/, ''))
   const header = rows.shift()
-  if (!header || header.length !== CSV_HEADERS.length ||
-    header.some((value, index) => value !== CSV_HEADERS[index])) {
-    throw new Error(`CSV header must be: ${CSV_HEADERS.join(',')}`)
+  const headers = header?.length === CSV_HEADERS.length &&
+    header.every((value, index) => value === CSV_HEADERS[index])
+    ? CSV_HEADERS
+    : header?.length === LEGACY_CSV_HEADERS.length &&
+        header.every((value, index) => value === LEGACY_CSV_HEADERS[index])
+      ? LEGACY_CSV_HEADERS
+      : null
+  if (!header || !headers) {
+    throw new Error(
+      `CSV header must be: ${CSV_HEADERS.join(',')} (or the previous header without question_type, dropdowns_json, and cloze_json).`
+    )
   }
+  const hasQuestionTypeFields = headers === CSV_HEADERS
 
-  const grouped = new Map<string, EditorTestDefinition>()
+  const grouped = new Map<string, {
+    testId?: string
+    subject: string
+    title: string
+    questions: Array<Record<string, unknown>>
+  }>()
   let testBankId: string | undefined
   for (const [index, row] of rows.entries()) {
-    if (row.length !== CSV_HEADERS.length) {
-      throw new Error(`CSV row ${index + 2} has ${row.length} columns; expected ${CSV_HEADERS.length}.`)
+    if (row.length !== headers.length) {
+      throw new Error(`CSV row ${index + 2} has ${row.length} columns; expected ${headers.length}.`)
     }
     const [
       rowTestBankId,
@@ -358,6 +378,9 @@ export function parseEditorCsv(csv: string): EditorTestPackage {
       optionsJson,
       answersJson,
       explanation,
+      questionType,
+      dropdownsJson,
+      clozeJson,
     ] = row
     if (rowTestBankId?.trim()) {
       if (testBankId && testBankId !== rowTestBankId.trim()) {
@@ -391,6 +414,16 @@ export function parseEditorCsv(csv: string): EditorTestPackage {
     } catch {
       throw new Error(`CSV row ${index + 2} has invalid options_json or correct_answer_json.`)
     }
+    let dropdowns: unknown
+    let cloze: unknown
+    if (hasQuestionTypeFields) {
+      try {
+        if (dropdownsJson?.trim()) dropdowns = JSON.parse(dropdownsJson)
+        if (clozeJson?.trim()) cloze = JSON.parse(clozeJson)
+      } catch {
+        throw new Error(`CSV row ${index + 2} has invalid dropdowns_json or cloze_json.`)
+      }
+    }
     const parsedId = Number(questionId)
     if (!Number.isSafeInteger(parsedId)) {
       throw new Error(`CSV row ${index + 2} questionId must be an integer.`)
@@ -398,10 +431,13 @@ export function parseEditorCsv(csv: string): EditorTestPackage {
     test.questions.push({
       id: parsedId,
       question: question ?? '',
-      selection: selection as LegacyQuestion['selection'],
-      options: options as Record<string, string>,
-      correct_answer: correctAnswer as string[],
+      selection,
+      options,
+      correct_answer: correctAnswer,
       explanation: explanation ?? '',
+      ...(questionType?.trim() ? { type: questionType.trim() } : {}),
+      ...(dropdowns !== undefined ? { dropdowns } : {}),
+      ...(cloze !== undefined ? { cloze } : {}),
     })
   }
 
@@ -433,6 +469,9 @@ export function editorPackageToCsv(testPackage: EditorTestPackage): string {
           JSON.stringify(question.options),
           JSON.stringify(question.correct_answer),
           question.explanation,
+          question.type ?? 'multiple_choice',
+          question.dropdowns ? JSON.stringify(question.dropdowns) : '',
+          question.cloze ? JSON.stringify(question.cloze) : '',
         ]
           .map(quoteCsvCell)
           .join(',')
