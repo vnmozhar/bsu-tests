@@ -6,6 +6,7 @@ import {
   Divider,
   Form,
   Input,
+  Modal,
   Row,
   Select,
   Space,
@@ -135,6 +136,9 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
   const [loading, setLoading] = useState(true)
   const [savingTenant, setSavingTenant] = useState(false)
   const [savingIdentity, setSavingIdentity] = useState(false)
+  const [resetIdentifier, setResetIdentifier] = useState<string | null>(null)
+  const [resetAccessKey, setResetAccessKey] = useState('')
+  const [resettingKey, setResettingKey] = useState(false)
   const [savingCohort, setSavingCohort] = useState(false)
   const [savingAssignment, setSavingAssignment] = useState(false)
   const [error, setError] = useState('')
@@ -213,6 +217,24 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
       setError(getRequestError(requestError))
     } finally {
       setSavingIdentity(false)
+    }
+  }
+
+  const resetIdentityKey = async () => {
+    if (!resetIdentifier || resetAccessKey.length < 8) return
+    setResettingKey(true)
+    try {
+      await apiRequest('/api/admin/identities', {
+        method: 'PATCH',
+        body: JSON.stringify({ identifier: resetIdentifier, accessKey: resetAccessKey }),
+      })
+      setNotice(`Ключ идентификатора ${resetIdentifier} изменён. Активные сессии отозваны.`)
+      setResetIdentifier(null)
+      setResetAccessKey('')
+    } catch (requestError) {
+      setError(getRequestError(requestError))
+    } finally {
+      setResettingKey(false)
     }
   }
 
@@ -610,6 +632,15 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
                         ))}
                         {identity.systemRole === 'superadmin' && <Tag color="purple">Суперадминистратор портала</Tag>}
                       </div>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setResetIdentifier(identity.identifier)
+                          setResetAccessKey('')
+                        }}
+                      >
+                        Сменить ключ
+                      </Button>
                       <Text type="secondary" className="portal-admin-created">
                         Создан: {new Date(identity.createdAt).toLocaleString()}
                       </Text>
@@ -621,6 +652,23 @@ export default function AdminPage({ isSuperadmin, onBack }: Props) {
           </>
         )}
       </section>
+      <Modal
+        title={`Сменить ключ: ${resetIdentifier ?? ''}`}
+        open={resetIdentifier !== null}
+        onCancel={() => !resettingKey && setResetIdentifier(null)}
+        onOk={() => void resetIdentityKey()}
+        okText="Сменить ключ"
+        confirmLoading={resettingKey}
+        okButtonProps={{ disabled: resetAccessKey.length < 8 }}
+      >
+        <Input.Password
+          aria-label="Новый ключ"
+          value={resetAccessKey}
+          maxLength={256}
+          placeholder="Минимум 8 символов"
+          onChange={(event) => setResetAccessKey(event.target.value)}
+        />
+      </Modal>
     </main>
   )
 }

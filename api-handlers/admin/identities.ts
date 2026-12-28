@@ -135,8 +135,58 @@ export default async function handler(
       return
     }
 
+    if (request.method === 'PATCH') {
+      let body: unknown
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        if (error instanceof HttpInputError) {
+          sendJson(response, error.statusCode, { status: 'invalid_request' })
+          return
+        }
+        throw error
+      }
+      if (!isRecord(body) ||
+          typeof body.identifier !== 'string' ||
+          typeof body.accessKey !== 'string' ||
+          body.accessKey.length < 8 ||
+          body.accessKey.length > 256) {
+        sendJson(response, 400, { status: 'invalid_request' })
+        return
+      }
+
+      const identifier = normalizeIdentifier(body.identifier)
+      const target = await database.collection<AccessIdentity>('accessIdentities').findOne({ identifier })
+      if (!target) {
+        sendJson(response, 404, { status: 'identity_not_found' })
+        return
+      }
+      const superadmin = isSuperadmin(actor)
+      const adminTenantIds = getAdminTenantIds(actor)
+      const targetIdentity = normalizeAccessIdentity(target)
+      const canManageTarget =
+        superadmin ||
+        (target.systemRole !== 'superadmin' &&
+          targetIdentity.memberships.some((membership) => adminTenantIds.includes(membership.tenantId)))
+      if (!canManageTarget) {
+        sendJson(response, 403, { status: 'identity_not_allowed' })
+        return
+      }
+
+      await database.collection<AccessIdentity>('accessIdentities').updateOne(
+        { _id: target._id, accessKeyHash: target.accessKeyHash },
+        { $set: { accessKeyHash: await hashAccessKey(body.accessKey) } }
+      )
+      await database.collection('sessions').deleteMany({ accessIdentityId: target._id })
+      await recordAuditEvent(database, request, 'admin.access_key_reset', 'success', actor, undefined, {
+        targetIdentifier: identifier,
+      })
+      sendJson(response, 200, { status: 'ok' })
+      return
+    }
+
     if (request.method !== 'POST') {
-      response.setHeader('Allow', 'GET, POST')
+      response.setHeader('Allow', 'GET, POST, PATCH')
       sendJson(response, 405, { status: 'method_not_allowed' })
       return
     }

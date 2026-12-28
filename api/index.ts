@@ -22,6 +22,7 @@ import gamificationProfile from '../api-handlers/gamification/profile.js'
 import adminCohorts from '../api-handlers/admin/cohorts.js'
 import adminAssignments from '../api-handlers/admin/assignments.js'
 import questionFeedback from '../api-handlers/question-feedback.js'
+import authChangeKey from '../api-handlers/auth/change-key.js'
 import { sendJson } from '../server/http.js'
 
 type ApiHandler = (request: IncomingMessage, response: ServerResponse) => Promise<void>
@@ -50,6 +51,7 @@ const handlers = new Map<string, ApiHandler>([
   ['admin/cohorts', adminCohorts],
   ['admin/assignments', adminAssignments],
   ['question-feedback', questionFeedback],
+  ['auth/change-key', authChangeKey],
 ])
 
 export default async function handler(

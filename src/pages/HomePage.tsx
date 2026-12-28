@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover } from 'antd'
+import { Badge, Card, Typography, Space, Row, Col, Button, Tooltip, Select, Popover, Modal, Form, Input, message } from 'antd'
 import {
   ReadOutlined,
   TrophyOutlined,
@@ -14,10 +14,12 @@ import {
   CalendarOutlined,
   FireOutlined,
   CrownOutlined,
+  KeyOutlined,
 } from '@ant-design/icons'
 import SessionsDrawer from '../components/SessionsDrawer'
 import type { QuestionSource } from '../types'
 import type { GamificationBadge, GamificationProfile } from '../gamification'
+import { apiRequest } from '../utils/api'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -76,8 +78,27 @@ export default function HomePage({
   feedbackCount,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [changeKeyOpen, setChangeKeyOpen] = useState(false)
+  const [changingKey, setChangingKey] = useState(false)
   const isBusy = loggingOut || tenantSwitching
   const canStartMode = questionCount > 0 && !isBusy
+
+  const changeOwnKey = async (values: { currentAccessKey: string; newAccessKey: string }) => {
+    setChangingKey(true)
+    try {
+      await apiRequest('/api/auth/change-key', {
+        method: 'POST',
+        body: JSON.stringify(values),
+      })
+      setChangeKeyOpen(false)
+      message.success('Ключ изменён. Войдите снова.')
+      onLogout()
+    } catch {
+      message.error('Не удалось изменить ключ. Проверьте текущий ключ.')
+    } finally {
+      setChangingKey(false)
+    }
+  }
 
   return (
     <div
@@ -140,6 +161,16 @@ export default function HomePage({
             icon={<QuestionCircleOutlined />}
             disabled={isBusy}
             onClick={onSelectHelp}
+            className="portal-home-action"
+          />
+        </Tooltip>
+        <Tooltip title="Сменить личный ключ" placement="left">
+          <Button
+            shape="circle"
+            aria-label="Сменить личный ключ"
+            icon={<KeyOutlined />}
+            disabled={isBusy}
+            onClick={() => setChangeKeyOpen(true)}
             className="portal-home-action"
           />
         </Tooltip>
@@ -374,6 +405,35 @@ export default function HomePage({
         sources={sources}
         onClose={() => setDrawerOpen(false)}
       />
+      <Modal
+        title="Сменить личный ключ"
+        open={changeKeyOpen}
+        onCancel={() => !changingKey && setChangeKeyOpen(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form layout="vertical" onFinish={changeOwnKey} disabled={changingKey}>
+          <Form.Item name="currentAccessKey" label="Текущий ключ" rules={[{ required: true }]}>
+            <Input.Password autoComplete="current-password" maxLength={256} />
+          </Form.Item>
+          <Form.Item
+            name="newAccessKey"
+            label="Новый ключ"
+            rules={[
+              { required: true },
+              { min: 8, message: 'Минимум 8 символов' },
+              { max: 256, message: 'Не более 256 символов' },
+            ]}
+          >
+            <Input.Password autoComplete="new-password" maxLength={256} />
+          </Form.Item>
+          <Form.Item>
+            <Button type="primary" htmlType="submit" loading={changingKey}>
+              Сменить ключ
+            </Button>
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }
