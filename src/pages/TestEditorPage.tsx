@@ -7,6 +7,7 @@ import {
   Checkbox,
   Collapse,
   Divider,
+  Drawer,
   Dropdown,
   Empty,
   Input,
@@ -24,6 +25,7 @@ import {
   ClockCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownOutlined,
   DownloadOutlined,
   FileAddOutlined,
   FilePdfOutlined,
@@ -627,6 +629,10 @@ function QuestionCard({
 }
 
 export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia('(max-width: 768px)').matches
+  )
+  const [mobileTestPickerOpen, setMobileTestPickerOpen] = useState(false)
   const [tests, setTests] = useState<EditorTestSummary[]>([])
   const [subjects, setSubjects] = useState<string[]>([])
   const [selectedSubject, setSelectedSubject] = useState<string>()
@@ -668,6 +674,16 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     saving ||
     exportingFormat !== null ||
     importLoading
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 768px)')
+    const updateViewport = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches)
+      if (!event.matches) setMobileTestPickerOpen(false)
+    }
+    mediaQuery.addEventListener('change', updateViewport)
+    return () => mediaQuery.removeEventListener('change', updateViewport)
+  }, [])
 
   const loadSubjects = useCallback(async () => {
     setLoading(true)
@@ -741,6 +757,7 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         `/api/editor/test?testId=${encodeURIComponent(testId)}`
       )
       setActiveTest(response.test)
+      setMobileTestPickerOpen(false)
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -1148,6 +1165,155 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
     })
   }
 
+  const renderTestList = () => (
+    <Card
+      title={!isMobile ? `Тесты (${tests.length})` : undefined}
+      className="portal-editor-test-list"
+      extra={selectedSubject ? (
+        <Button
+          loading={loading}
+          disabled={isBusy && !loading}
+          onClick={() => void loadTests(selectedSubject, testListMode)}
+        >
+          Обновить
+        </Button>
+      ) : null}
+    >
+      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <div className="portal-editor-subject-controls">
+          <label>
+            <Text strong>Предмет</Text>
+            <Select
+              aria-label="Выбрать предмет для редактирования"
+              placeholder="Выберите предмет"
+              value={selectedSubject}
+              style={{ width: '100%' }}
+              virtual={!isMobile}
+              disabled={loading || subjects.length === 0 || isBusy}
+              showSearch
+              optionFilterProp="label"
+              options={subjects.map((subject) => ({ value: subject, label: subject }))}
+              onChange={selectSubject}
+            />
+          </label>
+          <Segmented<TestListMode>
+            aria-label="Режим списка тестов"
+            block
+            value={testListMode}
+            disabled={!selectedSubject || loading || isBusy}
+            options={[
+              { label: `Активные · ${testCounts.active}`, value: 'active' },
+              { label: `Архив · ${testCounts.archived}`, value: 'archived' },
+            ]}
+            onChange={selectTestListMode}
+          />
+        </div>
+
+        {loading ? (
+          <div className="portal-editor-loading">
+            <Spin tip="Загружаем список тестов..." />
+          </div>
+        ) : subjects.length === 0 ? (
+          <Empty description="Пока нет предметов. Создайте тест, чтобы начать." />
+        ) : !selectedSubject ? (
+          <Empty description="Выберите предмет, чтобы загрузить его тесты." />
+        ) : tests.length === 0 ? (
+          <Empty
+            description={testListMode === 'archived'
+              ? 'В архиве этого предмета пока нет тестов.'
+              : 'В этом предмете пока нет активных тестов.'}
+          />
+        ) : (
+          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            {tests.map((test) => (
+              <div
+                className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
+                key={test.id}
+              >
+                <button
+                  type="button"
+                  className="portal-editor-test-select"
+                  disabled={isBusy || test.status === 'archived'}
+                  aria-busy={openingTestId === test.id}
+                  onClick={() => void openTest(test.id)}
+                >
+                  <span className="portal-editor-test-item-title-row">
+                    <span className="portal-editor-test-item-title">{test.title}</span>
+                    {openingTestId === test.id && <Spin size="small" />}
+                  </span>
+                  <span className="portal-editor-test-item-subject">{test.subject}</span>
+                  <span className="portal-editor-test-item-owner">
+                    Тенант: {test.tenantId} · Автор: {test.author}
+                  </span>
+                  <span className="portal-editor-test-item-meta">
+                    {test.status === 'archived'
+                      ? `В архиве · до архива: ${test.archivedFromStatus === 'published' ? `опубликован v${test.version ?? '?'}` : 'черновик'}`
+                      : test.status === 'published'
+                        ? `Опубликован v${test.version ?? '?'}`
+                        : 'Черновик'}
+                    {test.hasDraft ? ' · есть изменения' : ''}
+                    {' · '}{test.questionCount} вопр.
+                    {test.hasAttempts ? ' · есть попытки' : ''}
+                  </span>
+                  <span className="portal-editor-test-item-updated">
+                    <ClockCircleOutlined aria-hidden="true" />
+                    <span>Последнее изменение: {formatUpdatedAt(test.updatedAt)}</span>
+                  </span>
+                </button>
+                <div className="portal-editor-test-actions">
+                  {test.status !== 'archived' && (
+                    <Button
+                      type="text"
+                      icon={<CopyOutlined />}
+                      aria-label={`Дублировать тест ${test.title}`}
+                      title={`Дублировать тест ${test.title}`}
+                      loading={duplicatingTestId === test.id}
+                      disabled={isBusy && duplicatingTestId !== test.id}
+                      onClick={() => void duplicateTest(test.id)}
+                    />
+                  )}
+                  {test.status === 'archived' ? (
+                    <Button
+                      type="text"
+                      icon={<RollbackOutlined />}
+                      aria-label={`Восстановить тест ${test.title}`}
+                      title={`Восстановить тест ${test.title}`}
+                      loading={changingTestId === test.id}
+                      disabled={isBusy && changingTestId !== test.id}
+                      onClick={() => void changeTestAction('restore', test)}
+                    />
+                  ) : (
+                    <Button
+                      type="text"
+                      icon={<InboxOutlined />}
+                      aria-label={`Архивировать тест ${test.title}`}
+                      title={`Архивировать тест ${test.title}`}
+                      loading={changingTestId === test.id}
+                      disabled={isBusy && changingTestId !== test.id}
+                      onClick={() => confirmArchive(test)}
+                    />
+                  )}
+                  <Button
+                    danger
+                    type="text"
+                    icon={<DeleteOutlined />}
+                    aria-label={`Удалить тест ${test.title}`}
+                    title={test.hasAttempts
+                      ? 'Нельзя удалить: по тесту уже есть попытки прохождения.'
+                      : `Удалить тест ${test.title}`}
+                    disabled={test.hasAttempts || (isBusy && changingTestId !== test.id)}
+                    loading={changingTestId === test.id}
+                    onClick={() => confirmDelete(test)}
+                  />
+                </div>
+              </div>
+            ))}
+          </Space>
+        )}
+      </Space>
+    </Card>
+  )
+
   return (
     <main className="portal-editor-page">
       <header className="portal-editor-header">
@@ -1197,150 +1363,29 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
         </Card>
 
         <div className="portal-editor-columns">
-          <Card
-            title={`Тесты (${tests.length})`}
-            className="portal-editor-test-list"
-            extra={selectedSubject ? (
-              <Button
-                loading={loading}
-                disabled={isBusy && !loading}
-                onClick={() => void loadTests(selectedSubject, testListMode)}
-              >
-                Обновить
-              </Button>
-            ) : null}
-          >
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
-              <div className="portal-editor-subject-controls">
-                <label>
-                  <Text strong>Предмет</Text>
-                  <Select
-                    aria-label="Выбрать предмет для редактирования"
-                    placeholder="Выберите предмет"
-                    value={selectedSubject}
-                    disabled={loading || subjects.length === 0 || isBusy}
-                    showSearch
-                    optionFilterProp="label"
-                    options={subjects.map((subject) => ({ value: subject, label: subject }))}
-                    onChange={selectSubject}
-                  />
-                </label>
-                <Segmented<TestListMode>
-                  aria-label="Режим списка тестов"
-                  block
-                  value={testListMode}
-                  disabled={!selectedSubject || loading || isBusy}
-                  options={[
-                    { label: `Активные · ${testCounts.active}`, value: 'active' },
-                    { label: `Архив · ${testCounts.archived}`, value: 'archived' },
-                  ]}
-                  onChange={selectTestListMode}
-                />
-              </div>
-
-              {loading ? (
-                <div className="portal-editor-loading">
-                  <Spin tip="Загружаем список тестов..." />
-                </div>
-              ) : subjects.length === 0 ? (
-                <Empty description="Пока нет предметов. Создайте тест, чтобы начать." />
-              ) : !selectedSubject ? (
-                <Empty description="Выберите предмет, чтобы загрузить его тесты." />
-              ) : tests.length === 0 ? (
-                <Empty
-                  description={testListMode === 'archived'
-                    ? 'В архиве этого предмета пока нет тестов.'
-                    : 'В этом предмете пока нет активных тестов.'}
-                />
-              ) : (
-                <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  {tests.map((test) => (
-                    <div
-                      className={`portal-editor-test-item${activeTest?.id === test.id ? ' is-active' : ''}`}
-                      key={test.id}
-                    >
-                      <button
-                        type="button"
-                        className="portal-editor-test-select"
-                        disabled={isBusy || test.status === 'archived'}
-                        aria-busy={openingTestId === test.id}
-                        onClick={() => void openTest(test.id)}
-                      >
-                        <span className="portal-editor-test-item-title-row">
-                          <span className="portal-editor-test-item-title">{test.title}</span>
-                          {openingTestId === test.id && <Spin size="small" />}
-                        </span>
-                        <span className="portal-editor-test-item-subject">{test.subject}</span>
-                        <span className="portal-editor-test-item-owner">
-                          Тенант: {test.tenantId} · Автор: {test.author}
-                        </span>
-                        <span className="portal-editor-test-item-meta">
-                          {test.status === 'archived'
-                            ? `В архиве · до архива: ${test.archivedFromStatus === 'published' ? `опубликован v${test.version ?? '?'}` : 'черновик'}`
-                            : test.status === 'published'
-                              ? `Опубликован v${test.version ?? '?'}`
-                              : 'Черновик'}
-                          {test.hasDraft ? ' · есть изменения' : ''}
-                          {' · '}{test.questionCount} вопр.
-                          {test.hasAttempts ? ' · есть попытки' : ''}
-                        </span>
-                        <span className="portal-editor-test-item-updated">
-                          <ClockCircleOutlined aria-hidden="true" />
-                          <span>Последнее изменение: {formatUpdatedAt(test.updatedAt)}</span>
-                        </span>
-                      </button>
-                      <div className="portal-editor-test-actions">
-                        {test.status !== 'archived' && (
-                          <Button
-                            type="text"
-                            icon={<CopyOutlined />}
-                            aria-label={`Дублировать тест ${test.title}`}
-                            title={`Дублировать тест ${test.title}`}
-                            loading={duplicatingTestId === test.id}
-                            disabled={isBusy && duplicatingTestId !== test.id}
-                            onClick={() => void duplicateTest(test.id)}
-                          />
-                        )}
-                        {test.status === 'archived' ? (
-                          <Button
-                            type="text"
-                            icon={<RollbackOutlined />}
-                            aria-label={`Восстановить тест ${test.title}`}
-                            title={`Восстановить тест ${test.title}`}
-                            loading={changingTestId === test.id}
-                            disabled={isBusy && changingTestId !== test.id}
-                            onClick={() => void changeTestAction('restore', test)}
-                          />
-                        ) : (
-                          <Button
-                            type="text"
-                            icon={<InboxOutlined />}
-                            aria-label={`Архивировать тест ${test.title}`}
-                            title={`Архивировать тест ${test.title}`}
-                            loading={changingTestId === test.id}
-                            disabled={isBusy && changingTestId !== test.id}
-                            onClick={() => confirmArchive(test)}
-                          />
-                        )}
-                        <Button
-                          danger
-                          type="text"
-                          icon={<DeleteOutlined />}
-                          aria-label={`Удалить тест ${test.title}`}
-                          title={test.hasAttempts
-                            ? 'Нельзя удалить: по тесту уже есть попытки прохождения.'
-                            : `Удалить тест ${test.title}`}
-                          disabled={test.hasAttempts || (isBusy && changingTestId !== test.id)}
-                          loading={changingTestId === test.id}
-                          onClick={() => confirmDelete(test)}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </Space>
-              )}
-            </Space>
-          </Card>
+          {!isMobile && renderTestList()}
+          {isMobile && (
+            <Button
+              className="portal-editor-mobile-test-picker"
+              disabled={isBusy}
+              aria-label={activeTest
+                ? `Выбран тест ${activeTest.title}. Открыть список тестов`
+                : 'Выбрать тест из списка'}
+              onClick={() => setMobileTestPickerOpen(true)}
+            >
+              <span className="portal-editor-mobile-test-picker-copy">
+                <span className="portal-editor-mobile-test-picker-label">Тест для редактирования</span>
+                <span className="portal-editor-mobile-test-picker-title">
+                  {activeTest
+                    ? `${activeTest.subject} · ${activeTest.title}`
+                    : selectedSubject
+                      ? `${selectedSubject} · выберите тест`
+                      : 'Выберите предмет и тест'}
+                </span>
+              </span>
+              <DownOutlined aria-hidden="true" />
+            </Button>
+          )}
 
           <Card className="portal-editor-workspace">
             {openingTestId ? (
@@ -1501,6 +1546,20 @@ export default function TestEditorPage({ onBack, onOpenPrint }: Props) {
           </Card>
         </div>
       </section>
+
+      {isMobile && (
+        <Drawer
+          className="portal-editor-test-picker-drawer"
+          title="Выбор теста"
+          placement="bottom"
+          height="82vh"
+          open={mobileTestPickerOpen}
+          destroyOnClose
+          onClose={() => setMobileTestPickerOpen(false)}
+        >
+          {renderTestList()}
+        </Drawer>
+      )}
 
       <Modal
         title="Создать тест"

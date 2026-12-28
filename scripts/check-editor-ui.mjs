@@ -155,6 +155,25 @@ try {
       counts: { active: 1, archived: 1 },
     })
   })
+  await page.route(/\/api\/editor\/test\?testId=/, (route) =>
+    fulfillJson(route, {
+      status: 'ok',
+      test: {
+        id: 'test-draft',
+        tenantId: 'tenant-1',
+        author: 'Editor',
+        subject: 'Математика',
+        title: 'Тест с черновиком',
+        status: 'published',
+        questionCount: 2,
+        hasDraft: true,
+        hasAttempts: false,
+        version: 3,
+        updatedAt: '2026-12-28T12:00:00.000Z',
+        questions: [],
+      },
+    })
+  )
   const existingTest = {
     _id: 'test-draft',
     testBankId: 'school-bank',
@@ -358,6 +377,54 @@ try {
   await page.setViewportSize({ width: 320, height: 740 })
   await assertDialogFitsViewport(importDialog, 320)
   await importDialog.getByRole('button', { name: 'Отмена' }).click()
+
+  const mobileTestPickerButton = page.getByRole('button', {
+    name: 'Выбрать тест из списка',
+  })
+  await mobileTestPickerButton.click()
+  const testPickerDrawer = page.getByRole('dialog', { name: 'Выбор теста' })
+  await testPickerDrawer.waitFor({ state: 'visible' })
+  await testPickerDrawer.getByText(
+    'Выберите предмет, чтобы загрузить его тесты.',
+    { exact: true }
+  ).waitFor({ state: 'visible' })
+  await testPickerDrawer.getByRole('combobox', {
+    name: 'Выбрать предмет для редактирования',
+  }).click()
+  const subjectOption = page.getByRole('option', { name: 'Математика' })
+  await subjectOption.waitFor({ state: 'visible' })
+  await subjectOption.click()
+  const listedTest = testPickerDrawer.locator('.portal-editor-test-select')
+    .filter({ hasText: 'Тест с черновиком' })
+  await listedTest.waitFor({ state: 'visible' })
+  await assertDialogFitsViewport(testPickerDrawer, 320)
+  await listedTest.click()
+  await testPickerDrawer.waitFor({ state: 'hidden' })
+  await page.getByRole('heading', { name: 'Тест с черновиком', level: 3 }).waitFor({
+    state: 'visible',
+  })
+  const selectedTestButton = page.getByRole('button', {
+    name: 'Выбран тест Тест с черновиком. Открыть список тестов',
+  })
+  await selectedTestButton.waitFor({ state: 'visible' })
+  const pageWidthAt320 = await page.evaluate(() => document.documentElement.scrollWidth)
+  assert.ok(pageWidthAt320 <= 320, `Page overflows 320px viewport: ${pageWidthAt320}px.`)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await selectedTestButton.waitFor({ state: 'visible' })
+  await selectedTestButton.click()
+  await testPickerDrawer.waitFor({ state: 'visible' })
+  await assertDialogFitsViewport(testPickerDrawer, 390)
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await testPickerDrawer.waitFor({ state: 'hidden' })
+  await page.locator('.portal-editor-test-list').waitFor({ state: 'visible' })
+  assert.equal(await selectedTestButton.isVisible(), false)
+
+  await page.setViewportSize({ width: 320, height: 740 })
+  await selectedTestButton.waitFor({ state: 'visible' })
+  const narrowPageWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+  assert.ok(narrowPageWidth <= 320, `Page overflows 320px viewport: ${narrowPageWidth}px.`)
 
   await dataToolsButton.click()
   const exportMenuItem = page.getByRole('menuitem', { name: /Экспортировать тесты/ })

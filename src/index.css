@@ -964,6 +964,49 @@ body {
   min-width: 0;
 }
 
+.portal-editor-mobile-test-picker {
+  display: none;
+}
+
+.portal-editor-mobile-test-picker-copy {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  text-align: left;
+}
+
+.portal-editor-mobile-test-picker-label {
+  color: #595959;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.portal-editor-mobile-test-picker-title {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.portal-editor-test-picker-drawer .portal-editor-test-list .ant-card-body {
+  padding: 12px;
+}
+
+@media (max-width: 768px) {
+  .portal-editor-mobile-test-picker {
+    width: 100%;
+    height: auto;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    text-align: left;
+    white-space: normal;
+  }
+}
+
 .portal-editor-subject-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
