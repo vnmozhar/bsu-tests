@@ -1267,10 +1267,12 @@ body {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .portal-help-header h2 {
   margin: 0;
+  flex: 1 1 280px;
 }
 
 .portal-help-layout {
@@ -1312,8 +1314,61 @@ body {
   gap: 16px;
 }
 
+.portal-help-controls {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+}
+
+.portal-help-controls .ant-card-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.portal-help-device-control {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: #595959;
+  font-size: 13px;
+}
+
+.portal-help-device-control .ant-select {
+  width: 100%;
+}
+
 .portal-help-section {
-  scroll-margin-top: 16px;
+  scroll-margin-top: 112px;
+}
+
+.portal-help-audience {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-left: 3px solid #1677ff;
+  border-radius: 4px;
+  background: #f0f7ff;
+  color: #434343;
+  line-height: 1.6;
+}
+
+.portal-help-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.portal-help-role-grid article {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #e8e8e8;
+  border-radius: 10px;
+  background: #fff;
+  line-height: 1.6;
 }
 
 .portal-help-screenshot {
@@ -1323,6 +1378,19 @@ body {
 .portal-help-screenshot-stage {
   position: relative;
   width: 100%;
+  margin: 0 auto;
+}
+
+.portal-help-screenshot-stage.preview-mobile {
+  max-width: 390px;
+}
+
+.portal-help-screenshot-stage.preview-tablet {
+  max-width: 768px;
+}
+
+.portal-help-screenshot-stage.preview-desktop {
+  max-width: 1280px;
 }
 
 .portal-help-screenshot-stage img {
@@ -1332,35 +1400,6 @@ body {
   border: 1px solid #d9d9d9;
   border-radius: 10px;
   background: #fff;
-}
-
-.portal-help-callout {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 28px;
-  height: 28px;
-  display: inline-grid;
-  place-items: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #1677ff;
-  color: #fff;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-}
-
-.portal-help-callout-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 6px 12px;
-  margin-top: 10px;
-  color: #595959;
-  font-size: 13px;
-}
-
-.portal-help-callout-list strong {
-  color: #1677ff;
 }
 
 .portal-help-screenshot figcaption {
@@ -1382,8 +1421,20 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .portal-help-controls {
+    position: static;
+  }
+
+  .portal-help-controls .ant-card-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .portal-help-toc {
     position: static;
+  }
+
+  .portal-help-role-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

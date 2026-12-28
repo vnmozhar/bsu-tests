@@ -18,6 +18,7 @@
     "check:editor": "node --experimental-strip-types scripts/check-editor-formats.mjs && node --experimental-strip-types scripts/check-editor-draft.mjs",
     "check:editor-ui": "node scripts/check-editor-ui.mjs",
     "check:pdf": "node --experimental-strip-types scripts/check-test-variants.mjs && node scripts/check-test-pdf-layout.mjs",
+    "check:help": "node scripts/check-help-guide.mjs",
     "capture:help:screenshots": "node scripts/capture-help-screenshots.mjs",
     "dev:role-login": "node scripts/dev-role-login.mjs"
   },
